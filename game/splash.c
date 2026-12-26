@@ -2009,6 +2009,7 @@ void splash_draw(const SplashIn *in) {
     gfx_mark("rain splashes", -1);
     uint64_t t0;
     int n = 0, i, k;
+    int mf_all = 0;
     if (!port_on(PORT_RAIN_SPLASHES) || g_sp.ok < 0) return;
     if (in->main_view) {
         g_sp.clock = in->clock;
@@ -2103,9 +2104,11 @@ void splash_draw(const SplashIn *in) {
         if (port_on(PORT_RAIN_SPLASH_VEIL)) veil_draw(&f);
         tc_check();
         n = splash_field(&f, in->clock);
+        mf_all = n;
 #if defined(__ANDROID__)
         if (n > 24) n = 24;
 #endif
+        n = mf_all > 600 ? 600 : mf_all;
         g_sp.s_bud_sum += f.s_bud;
         g_sp.dc_sum += f.dc;
     }
