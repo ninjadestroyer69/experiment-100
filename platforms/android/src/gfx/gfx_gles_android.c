@@ -1300,6 +1300,7 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
         prog4 = prog_compile(svs, sfs, "sky4-rain");
         if (!prog4) return 0;
         p4 = (GfxProg *)calloc(1, sizeof(GfxProg)); if (p4) p4->uClip = p4->uRefl = p4->uReflM = p4->uReflOn = -1;
+    if (p4) p4->cube_unit = -1;
         if (p4) p4->uSkyViewport = p4->uSkyProj = p4->uSkyCamR = p4->uSkyCamU = p4->uSkyCamF = -1;
     if (p4) p4->uStill = -1;
     if (p4) p4->uDim = -1;
@@ -1427,6 +1428,7 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
         prog5 = prog_compile(svs, sfs, "sky5-spray");
         if (!prog5) return 0;
         p5 = (GfxProg *)calloc(1, sizeof(GfxProg)); if (p5) p5->uClip = p5->uRefl = p5->uReflM = p5->uReflOn = -1;
+    if (p5) p5->cube_unit = -1;
         if (p5) p5->uSkyViewport = p5->uSkyProj = p5->uSkyCamR = p5->uSkyCamU = p5->uSkyCamF = -1;
     if (p5) p5->uStill = -1;
     if (p5) p5->uDim = -1;
@@ -1523,6 +1525,7 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
         prog11 = prog_compile(svs, sfs, "sky11-drips");
         if (!prog11) return 0;
         p11 = (GfxProg *)calloc(1, sizeof(GfxProg)); if (p11) p11->uClip = p11->uRefl = p11->uReflM = p11->uReflOn = -1;
+    if (p11) p11->cube_unit = -1;
         if (p11) p11->uSkyViewport = p11->uSkyProj = p11->uSkyCamR = p11->uSkyCamU = p11->uSkyCamF = -1;
     if (p11) p11->uStill = -1;
     if (p11) p11->uDim = -1;
@@ -1607,6 +1610,7 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
         prog9 = prog_compile(svs, sfs, name);
         if (!prog9) return 0;
         p9 = (GfxProg *)calloc(1, sizeof(GfxProg)); if (p9) p9->uClip = p9->uRefl = p9->uReflM = p9->uReflOn = -1;
+    if (p9) p9->cube_unit = -1;
         if (p9) p9->uSkyViewport = p9->uSkyProj = p9->uSkyCamR = p9->uSkyCamU = p9->uSkyCamF = -1;
     if (p9) p9->uStill = -1;
     if (p9) p9->uDim = -1;
