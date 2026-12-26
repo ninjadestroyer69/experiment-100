@@ -2392,6 +2392,8 @@ static unsigned gles_screen_copy(void) {
     glBindTexture(GL_TEXTURE_2D, g_scr_copy_tex);
     if (g_scr_copy_w != vp[2] || g_scr_copy_h != vp[3]) {
         glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, vp[0], vp[1], vp[2], vp[3], 0);
+        /* A screen without alpha rejects an RGBA copy and leaves the texture black. */
+        glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, vp[0], vp[1], vp[2], vp[3], 0);
         g_scr_copy_w = vp[2];
         g_scr_copy_h = vp[3];
     } else {
