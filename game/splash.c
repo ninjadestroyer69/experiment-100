@@ -1510,7 +1510,7 @@ static void spr_lane(void *arg, int item) {
         }
         sd = sqrtf(q->s2);
         nd = q->area / (0.785398f * q->d * q->d);
-        if (nd <= 8.5f && q->vc < 6.0f) {
+        if (nd <= 8.5f && q->vc < 5.5556f) {
             /* a few drops: each its streak in the eye's exposure (its velocity against the eye's) */
             float sv[3], sx, sy, hx, hy, c[3];
             int nn = (int)lrintf(nd);
