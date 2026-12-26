@@ -1844,10 +1844,10 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
     sb_add(&fsw, "       if (vVlen < 30.0) {\n");
     sb_add(&fsw, "         vec2 rq = vWPos.xz * 4.0;\n");
     sb_add(&fsw, "         float rh = fract(sin(dot(floor(rq), vec2(12.9898, 78.233))) * 43758.5453);\n");
-    sb_add(&fsw, "         float rl = fract(uWet.z * 1.2 + rh * 9.0);\n");
+    sb_add(&fsw, "         float rl = fract(uWet.z * 1.6 + rh * 9.0);\n");
     sb_add(&fsw, "         vec2 rc2 = fract(rq) - 0.5 - (vec2(fract(rh * 17.0), fract(rh * 31.0)) - 0.5) * 0.3;\n");
-    sb_add(&fsw, "         float rg = 1.0 - smoothstep(0.015, 0.05, abs(length(rc2) - rl * 0.30));\n");
-    sb_add(&fsw, "         o.rgb += rg * (1.0 - rl) * step(0.72, rh) * roadWet * roadMask * (1.0 - vVlen / 30.0) * 0.0;\n");
+    sb_add(&fsw, "         float rg = 1.0 - smoothstep(0.015, 0.06, abs(length(rc2) - rl * 0.33));\n");
+    sb_add(&fsw, "         o.rgb += rg * (1.0 - rl) * step(0.4, rh) * roadWet * roadMask * (1.0 - vVlen / 30.0) * 0.28;\n");
     sb_add(&fsw, "       }\n");
     sb_add(&fsw, "       float distFog = clamp((vVlen - 35.0) / 380.0, 0.0, 0.35) * wetEff * roadMask;\n");
     sb_add(&fsw, "       o.rgb = mix(o.rgb, vec3(0.44, 0.49, 0.56), distFog);\n");

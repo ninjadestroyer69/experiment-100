@@ -2100,7 +2100,7 @@ void splash_draw(const SplashIn *in) {
     if (in->main_view && rain >= 0.02f) {
         frame_rain(&f);
         /* the veil first: it lies on the ground, under the splashes */
-        if (port_on(PORT_RAIN_SPLASH_VEIL)) veil_draw(&f);
+        if (0) { if (port_on(PORT_RAIN_SPLASH_VEIL)) veil_draw(&f); }
         if (0) { tc_check(); n = splash_field(&f, in->clock); }
         g_sp.s_bud_sum += f.s_bud;
         g_sp.dc_sum += f.dc;
