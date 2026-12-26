@@ -2291,6 +2291,7 @@ static void gles_sun_cascade_clear(const int *rects, int n) { (void)rects;(void)
 static void gles_sun_cascade_scissor(const int *rect) { (void)rect; }
 static void gles_sun_cascade_end(void) {}
 static float g_wet_clock = 0.0f;
+static unsigned long long g_wet_clock_ms = 0;
 static float g_wet_last_src = -999.0f;
 static int g_wet_null_count = 0;
 static void gles_wet_forget(void) {
@@ -2301,6 +2302,7 @@ static void gles_wet_forget(void) {
     g_water_tex[0] = g_water_tex[1] = 0u;
     g_wet3_saved = 0.0f;
     g_wet_last_src = -999.0f;
+    g_wet_clock_ms = 0;
     g_car_wet_pass = 0;
     g_mf_refl_ready = 0;
     g_mf_refl_mode = 0;
@@ -2330,8 +2332,15 @@ static void gles_sun_shadow_set(const GfxSunShadow *s) {
             if (fabsf(s->wet[2] - g_wet_last_src) > 0.0001f) {
                 g_wet_last_src = s->wet[2];
                 g_wet_clock = s->wet[2];
+                g_wet_clock_ms = (unsigned long long)SDL_GetTicks();
             } else {
-                g_wet_clock += 0.008f;
+                unsigned long long wet_now = (unsigned long long)SDL_GetTicks();
+                if (g_wet_clock_ms != 0 && wet_now > g_wet_clock_ms) {
+                    float wet_dt = (float)(wet_now - g_wet_clock_ms) * 0.001f;
+                    if (wet_dt > 0.1f) wet_dt = 0.1f;
+                    g_wet_clock += wet_dt * 0.48f; /* ~0.008 per 60fps frame, time-based */
+                }
+                g_wet_clock_ms = wet_now;
                 g_wet[2] = g_wet_clock;
             }
             if (g_car_wet_pass) { g_wet3_saved = g_wet[3]; g_wet[3] = -1.0f - (g_car_speed_est > 100.0f ? 1.0f : g_car_speed_est / 100.0f); }
@@ -2344,6 +2353,7 @@ static void gles_sun_shadow_set(const GfxSunShadow *s) {
             g_water_tex[0] = g_water_tex[1] = 0u;
             g_wet3_saved = 0.0f;
             g_wet_last_src = -999.0f;
+            g_wet_clock_ms = 0;
         }
     } else {
         /* NULL sun shadow: keep wet latched briefly for race/mirror passes, but
@@ -2358,6 +2368,7 @@ static void gles_sun_shadow_set(const GfxSunShadow *s) {
                 g_water_tex[0] = g_water_tex[1] = 0u;
                 g_wet3_saved = 0.0f;
                 g_wet_last_src = -999.0f;
+                g_wet_clock_ms = 0;
                 g_mf_refl_ready = 0;
                 g_mf_refl_mode = 0;
                 g_mf_refl_tex = 0;
