@@ -1422,6 +1422,8 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
             "  }\n"
             "  if (shp < 7.5) { a *= groundFade; spray = vec3(0.95, 0.98, 1.0); a = clamp(a, 0.0, 0.65); }\n"
             "  else { a *= nearFade; a = clamp(a, 0.0, 0.065); }\n"
+            "  if (shp < 7.5) { float mfR = length(vE.xy * 2.0 - 1.0); float mfL = clamp(vC.a, 0.0, 1.0); a = max(a, (exp(-pow((mfR - 0.45) * 6.0, 2.0)) * 0.30 + exp(-mfR * mfR * 14.0) * 0.40) * mfL * groundFade); }\n"
+            "  else { a = min(a * 3.0, 0.16); }\n"
             "  if (a <= 0.003) discard;\n"
             "  gl_FragColor = vec4(spray, a);\n"
             "}\n");
