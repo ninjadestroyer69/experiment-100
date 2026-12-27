@@ -59,13 +59,8 @@ static const CmdDef k_cmds[CTL_COUNT] = {
     {"Brake", "Brake", 1, 0},
     {"Steer Left", "Steer Left", 2, 0},
     {"Steer Right", "Steer Right", 3, 0},
-#ifdef __ANDROID__
-    {"Shift Up", "Shift Up", 56, 0},
-    {"Shift Down", "Shift Down", 184, 0},
-#else
     {"Shift Up", "Shift Up", 4, 0},
     {"Shift Down", "Shift Down", 5, 0},
-#endif
     {"Neutral", "Neutral", 6, 0},
     {"Reverse Gear", "Reverse Gear", 32, 0},
     {"First Gear", "First Gear", 33, 0},
@@ -184,11 +179,7 @@ static const CmdDef k_cmds[CTL_COUNT] = {
     {"Camera Zoom Out", "Cam Zoom Out", 121, 0},
     {"Toggle use of hardware plugins", "Toggle HWPlugin", 122, 0},
     {"Push To Talk Control for Voice Chat", "Voice Chat PTT", 123, 0},
-#ifdef __ANDROID__
-    {"Push To change camera view", "Camera Change", 14, 0},
-#else
     {"Push To change camera view", "Camera Change", 124, 0},
-#endif
     {"Reset Force Feedback", "Reset FFB", 125, 0},
     {"Standard Display", "Standard Display", 126, 0},
     {"Pit Display", "Pit Display", 127, 0},
@@ -630,6 +621,9 @@ static const struct { short cmd, code; } k_game_defaults[] = {
     {CTL_SPEED_LIMITER, 38}, {CTL_BIAS_FORWARD, 26}, {CTL_BIAS_REARWARD, 27}, {CTL_LOOK_LEFT, 47}, {CTL_LOOK_RIGHT, 49},
     {CTL_REAR_LOOK, 48}, {CTL_INSTANT_REPLAY, 19}, {CTL_PAUSE, 25}, {CTL_TOGGLE_FREE_MOVE, 22}, {CTL_VEHICLE_LABELS, 15},
     {CTL_HW_PLUGINS, 34},
+#ifdef __ANDROID__
+    {CTL_CAMERA_CHANGE, 14},
+#endif
 };
 
 /* The keyboard preset that Basic Controls 1, 2 and 3 give every command but the pedals, steering and paddles
@@ -698,7 +692,16 @@ static void game_basic_preset(int value) {
         bind_pair(CTL_SHIFT_DOWN, TYPE_JOY, g_button_code[s][11]);
     } else {
         for (i = 0; i < 6; i++) bind_pair(k_game_defaults[i].cmd, TYPE_KEY, k_game_defaults[i].code);
+#ifdef __ANDROID__
+        bind_pair(CTL_CAMERA_CHANGE, TYPE_KEY, 14);
+#endif
     }
+#ifdef __ANDROID__
+    /* Keep on-screen button mappings on Android even for pad/controller presets. */
+    bind_pair(CTL_CAMERA_CHANGE, TYPE_KEY, 14);
+    bind_pair(CTL_SHIFT_UP, TYPE_KEY, 56);
+    bind_pair(CTL_SHIFT_DOWN, TYPE_KEY, 184);
+#endif
 }
 
 /* ---- the game's pairs: the devices, read once a frame ---- */
