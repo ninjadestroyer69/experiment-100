@@ -1601,6 +1601,13 @@ static void spr_lane(void *arg, int item) {
                 h1 = 2.5f * sqrtf(l1);
                 h2 = 2.5f * sqrtf(l2);
                 tau = q->area / (3.14159265f * sqrtf(l1 * l2));
+                {
+                    float mfW = smoothf(4.0f, 7.0f, q->vc) * (1.0f - smoothf(20.0f, 28.0f, q->vc));
+                    float mfG = 1.0f + 1.5f * mfW; /* wider clouds from about 15 to 100 km/h */
+                    h1 *= mfG;
+                    h2 *= mfG;
+                    tau /= mfG * mfG;
+                }
                 /* the eye within it, by its longest axis */
                 sd3 = sqrtf(q->s2 + q->s2x);
                 fade = smoothf(1.0f * sd3, 2.5f * sd3, r);

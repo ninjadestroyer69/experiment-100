@@ -1356,6 +1356,7 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
             "  if (shpV > 7.5) {\n"
             "    vec2 qc = aUV0 * 2.0 - 1.0;\n"
             "    gl_Position.xy -= qc * 0.13 * gl_Position.w;\n"
+            "    if (shpV > 8.5) gl_Position.xy += qc * 0.13 * gl_Position.w;\n"
             "  }\n"
             "  vE = vec3(aUV0, aNrm.x);\n"
             "  vK = vec4(aNrm.y, aNrm.z, aUV1);\n"
