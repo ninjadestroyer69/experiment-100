@@ -1023,6 +1023,7 @@ struct GfxProg {
     int sky_kind;
     GLint uSky;
     GLint uSkyViewport, uSkyProj, uSkyCamR, uSkyCamU, uSkyCamF;
+    GLint uSkyLUT, uSkyNoise;
     GLint uWet; GLint uClip, uRefl, uReflM, uReflOn;
     GLint uStill; /* car splashes fade with speed */
     GLint uDim; /* rain darkening of the scenery */
@@ -1043,6 +1044,76 @@ static unsigned g_water_tex[2] = {0u, 0u};
 static int g_car_wet_pass = 0;
 static float g_wet3_saved = 0.0f;
 static float g_car_speed_est = 0.0f;
+static GLuint g_sky_lut_tex = 0;
+static GLuint g_sky_noise_tex = 0;
+
+static float mf_clampf(float v, float a, float b){ if(v<a) return a; if(v>b) return b; return v; }
+static float mf_hash2d(float x, float y){
+    float n = sinf(x*127.1f + y*311.7f) * 43758.5453f;
+    return n - floorf(n);
+}
+
+static void sky_tex_ensure(void){
+    unsigned char *lut;
+    unsigned char *noise;
+    int x,y;
+    if(g_sky_lut_tex && g_sky_noise_tex) return;
+    lut = (unsigned char*)malloc(64*32*4);
+    noise = (unsigned char*)malloc(128*128*4);
+    if(!lut || !noise){ if(lut) free(lut); if(noise) free(noise); return; }
+    for(y=0;y<32;y++){
+        for(x=0;x<64;x++){
+            float u = (float)x/63.0f;
+            float v = (float)y/31.0f;
+            float sunCos = u*2.0f - 1.0f;
+            float viewUp = v;
+            float rayleigh = 0.6f + 0.4f*(1.0f - viewUp);
+            float mie = (float)exp((double)((sunCos-1.0f)*8.0f)) * (0.4f + 0.6f*(1.0f-viewUp));
+            float tR = mf_clampf(1.0f - rayleigh*0.45f, 0.05f, 1.0f);
+            float tG = mf_clampf(1.0f - rayleigh*0.30f, 0.05f, 1.0f);
+            float tB = mf_clampf(1.0f - rayleigh*0.18f, 0.05f, 1.0f);
+            float ms = mf_clampf((1.0f-viewUp) * (0.25f + 0.75f*mf_clampf(sunCos*0.5f+0.5f,0.0f,1.0f)), 0.0f, 1.0f);
+            int i = (y*64+x)*4;
+            lut[i+0] = (unsigned char)(mf_clampf(tR + mie*0.15f,0.0f,1.0f)*255.0f);
+            lut[i+1] = (unsigned char)(mf_clampf(tG + mie*0.12f,0.0f,1.0f)*255.0f);
+            lut[i+2] = (unsigned char)(mf_clampf(tB + mie*0.10f,0.0f,1.0f)*255.0f);
+            lut[i+3] = (unsigned char)(mf_clampf(ms,0.0f,1.0f)*255.0f);
+        }
+    }
+    for(y=0;y<128;y++){
+        for(x=0;x<128;x++){
+            float nx = (float)x/128.0f;
+            float ny = (float)y/128.0f;
+            float n1 = mf_hash2d(nx*8.0f, ny*8.0f);
+            float n2 = mf_hash2d(nx*16.0f + 3.1f, ny*16.0f + 7.3f);
+            float n3 = mf_hash2d(nx*32.0f + 9.2f, ny*32.0f + 2.8f);
+            float n4 = mf_hash2d(nx*64.0f + 1.7f, ny*64.0f + 5.4f);
+            float fb = n1*0.5f + n2*0.25f + n3*0.125f + n4*0.125f;
+            int i = (y*128+x)*4;
+            noise[i+0] = (unsigned char)(mf_clampf(n1,0.0f,1.0f)*255.0f);
+            noise[i+1] = (unsigned char)(mf_clampf(n2,0.0f,1.0f)*255.0f);
+            noise[i+2] = (unsigned char)(mf_clampf(n3,0.0f,1.0f)*255.0f);
+            noise[i+3] = (unsigned char)(mf_clampf(fb,0.0f,1.0f)*255.0f);
+        }
+    }
+    if(!g_sky_lut_tex){ glGenTextures(1, &g_sky_lut_tex); }
+    glBindTexture(GL_TEXTURE_2D, g_sky_lut_tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 64, 32, 0, GL_RGBA, GL_UNSIGNED_BYTE, lut);
+    if(!g_sky_noise_tex){ glGenTextures(1, &g_sky_noise_tex); }
+    glBindTexture(GL_TEXTURE_2D, g_sky_noise_tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 128, 128, 0, GL_RGBA, GL_UNSIGNED_BYTE, noise);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    free(lut); free(noise);
+}
+
 static float g_car_last_x = 0.0f;
 static float g_car_last_y = 0.0f;
 static float g_car_last_z = 0.0f;
@@ -1119,6 +1190,8 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
             "uniform vec3 vSun; uniform vec4 vFogColor;\n"
             "uniform vec4 uSky[48];\n"
             "uniform sampler2D uMap0;\n"
+            "uniform sampler2D uSkyLUT;\n"
+            "uniform sampler2D uSkyNoise;\n"
             "uniform vec4 uSkyViewport;\n"
             "uniform vec2 uSkyProj;\n"
             "uniform vec3 uSkyCamR;\n"
@@ -1202,7 +1275,8 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
             " vec2 uvC = rayW.xz / (up + 0.12) * 1.2 + vec2(windx, windy) * (0.6 + 0.4*up);\n"
             " float n1 = fbm(uvC * 1.2 + vec2(t*0.7, t*0.2));\n"
             " float n2 = fbm(uvC * 2.6 - vec2(t*0.25, t*0.35) + n1*0.35);\n"
-            " float cl = smoothstep(0.42, 0.78, mix(n1, n2, 0.55));\n"
+            " float cn = texture2D(uSkyNoise, uvC * 0.08 + vec2(t*0.05, t*0.02)).a;\n"
+            " float cl = smoothstep(0.40, 0.78, mix(mix(n1,n2,0.55), cn, 0.30));\n"
             " cl *= smoothstep(0.02, 0.35, cov + 0.15);\n"
             " cl *= horizonFade;\n"
             " vec2 uvHi = rayW.xz / (up + 0.35) * 2.6 + vec2(windx * 1.6, windy * 1.2);\n"
@@ -1265,6 +1339,8 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
         p->uSkyCamR = glGetUniformLocation(prog, "uSkyCamR");
         p->uSkyCamU = glGetUniformLocation(prog, "uSkyCamU");
         p->uSkyCamF = glGetUniformLocation(prog, "uSkyCamF");
+        p->uSkyLUT = glGetUniformLocation(prog, "uSkyLUT");
+        p->uSkyNoise = glGetUniformLocation(prog, "uSkyNoise");
         MF_GL_LOGI("prog made (sky, dynamic uSky)");
         return p;
     }
@@ -2370,6 +2446,18 @@ static void prog_set_uniforms(GfxProg *p) {
         if (p->uSkyCamR >= 0) glUniform3fv(p->uSkyCamR, 1, camR);
         if (p->uSkyCamU >= 0) glUniform3fv(p->uSkyCamU, 1, camU);
         if (p->uSkyCamF >= 0) glUniform3fv(p->uSkyCamF, 1, camF);
+        sky_tex_ensure();
+        if (p->uSkyLUT >= 0) {
+            glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_2D, g_sky_lut_tex ? g_sky_lut_tex : g_tex_white);
+            glUniform1i(p->uSkyLUT, 1);
+        }
+        if (p->uSkyNoise >= 0) {
+            glActiveTexture(GL_TEXTURE2);
+            glBindTexture(GL_TEXTURE_2D, g_sky_noise_tex ? g_sky_noise_tex : g_tex_white);
+            glUniform1i(p->uSkyNoise, 2);
+        }
+        if (p->uSkyLUT >= 0 || p->uSkyNoise >= 0) glActiveTexture(GL_TEXTURE0);
     }
     glActiveTexture(GL_TEXTURE0);
     gl_check("u:maps");
