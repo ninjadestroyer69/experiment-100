@@ -101,6 +101,7 @@ static const SettingDef k_defs[] = {
     {"APP_SPINBOX_GAMEOPT_OPPONENTS", "QUICK Opponents", SET_RANGE, 0, 0, 103, 1, 9, "%.0f", 0},
     {"APP_SPINBOX_GAMEOPT_QRSTARTPOS", "Starting Pos", SET_RANGE, 0, 0, 105, 1, 0, "%.0f", 0},
     {"APP_SPINBOX_GAMEOPT_STARTINGTIME", "QUICK RaceStartingTime", SET_TIME, 0, -2, 1410, 30, 840, 0, 0},
+    {"APP_SPINBOX_GAMEOPT_SKYTIME", "Sky Time", SET_RANGE, 0, -1, 24, 0.25f, -1, "%.2f h (-1 auto)", 0},
     {"APP_SPINBOX_GAMEOPT_TIMESCALE", "QUICK RaceTimeScale", SET_RANGE, 0, -1, 60, 1, 5, "X%.0f", 0},
     {"APP_SPINBOX_GAMEOPT_FORMATION", "QUICK Formation Lap", SET_LIST, k_start, 0, 0, 0, 3, 0, 0},
     {"APP_SPINBOX_GAMEOPT_RACEFINISHCRITERIA", "QUICK Race Finish Criteria", SET_LIST, k_finish, 0, 0, 0, 1, 0, 0},

@@ -59,8 +59,13 @@ static const CmdDef k_cmds[CTL_COUNT] = {
     {"Brake", "Brake", 1, 0},
     {"Steer Left", "Steer Left", 2, 0},
     {"Steer Right", "Steer Right", 3, 0},
+#ifdef __ANDROID__
+    {"Shift Up", "Shift Up", 56, 0},
+    {"Shift Down", "Shift Down", 184, 0},
+#else
     {"Shift Up", "Shift Up", 4, 0},
     {"Shift Down", "Shift Down", 5, 0},
+#endif
     {"Neutral", "Neutral", 6, 0},
     {"Reverse Gear", "Reverse Gear", 32, 0},
     {"First Gear", "First Gear", 33, 0},
@@ -179,7 +184,11 @@ static const CmdDef k_cmds[CTL_COUNT] = {
     {"Camera Zoom Out", "Cam Zoom Out", 121, 0},
     {"Toggle use of hardware plugins", "Toggle HWPlugin", 122, 0},
     {"Push To Talk Control for Voice Chat", "Voice Chat PTT", 123, 0},
+#ifdef __ANDROID__
+    {"Push To change camera view", "Camera Change", 14, 0},
+#else
     {"Push To change camera view", "Camera Change", 124, 0},
+#endif
     {"Reset Force Feedback", "Reset FFB", 125, 0},
     {"Standard Display", "Standard Display", 126, 0},
     {"Pit Display", "Pit Display", 127, 0},

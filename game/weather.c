@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "weather.h"
+#include "settings.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -580,6 +581,11 @@ double weather_day_seconds(void) {
 }
 
 float weather_day_hours(void) {
+    float o = settings_value("Sky Time", -1.0f);
+    if (o >= 0.0f) {
+        if (o > 24.0f) o = 24.0f;
+        return o;
+    }
     return (float)(weather_day_seconds() / 3600.0);
 }
 

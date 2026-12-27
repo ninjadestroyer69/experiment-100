@@ -1201,6 +1201,9 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
             " cloudCol += duskCol * pow(sunDot, 6.0) * 0.25 * duskk;\n"
             " cloudCol += vec3(1.0,0.90,0.75) * silver;\n"
             " col = mix(col, cloudCol, clamp(cl * (0.35 + 0.55*cov) * (0.8 + 0.2*ckind), 0.0, 0.88));\n"
+            " vec3 hiCol = mix(vec3(0.20,0.24,0.32), vec3(0.88,0.92,0.96), clamp(dayk*0.8 + 0.2, 0.0, 1.0));\n"
+            " hiCol += duskCol * 0.15 * duskk;\n"
+            " col = mix(col, hiCol, clamp(clHi * (0.30 + 0.20 * ckind), 0.0, 0.35));\n"
             /* sun/moon */
             " float sd = max(dot(rayW, sunDirW), 0.0);\n"
             " float sunVis = smoothstep(-0.12, 0.02, sunup);\n"
