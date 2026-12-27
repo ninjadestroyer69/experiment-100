@@ -1293,7 +1293,7 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
             "  for (int s=0; s<6; s++) {\n"
             "   float h = (float(s) + 0.5) / 6.0;\n"
             "   float tt = (0.8 + 0.6*h) / max(up, 0.08);\n"
-            "   vec2 puv = rayW.xz * tt * 1.4 + vec2(windx + t*0.25, windy);\n"
+            "   vec2 puv = dir2 * tt * 0.35 + vec2(windx + t*0.25, windy);\n"
             "   float dn = fbm(puv * 0.9 + vec2(h*0.7, -h*0.3));\n"
             "   float cn2 = texture2D(uSkyNoise, puv * 0.06 + vec2(t*0.03, 0.0)).a;\n"
             "   float dens = smoothstep(mix(0.62,0.38,cov), 0.90, mix(dn, cn2, 0.35));\n"
