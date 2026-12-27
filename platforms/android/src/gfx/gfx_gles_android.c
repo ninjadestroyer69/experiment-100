@@ -1242,7 +1242,7 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
             " col += vec3(0.95,0.97,1.0) * moonCore * 1.2 * moonVis;\n"
             " float mfOver = smoothstep(0.35, 0.95, cov);\n"
             " float mfDark = clamp(uSky[6].w, 0.0, 1.0);\n"
-            " vec3 mfGrey = mix(vec3(0.56,0.59,0.63), vec3(0.22,0.24,0.28), mfDark) * max(dayk, 0.08);\n"
+            " vec3 mfGrey = mix(vec3(0.56,0.59,0.63), vec3(0.22,0.24,0.28), mfDark) * max(dayk, 0.02);\n"
             " col = mix(col, mfGrey * (0.85 + 0.3 * cl), mfOver * 0.9);\n"
             " col = clamp(col, 0.0, 1.0);\n"
             " gl_FragColor = vec4(col, 1.0);\n"
