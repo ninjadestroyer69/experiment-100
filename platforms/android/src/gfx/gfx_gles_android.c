@@ -8,7 +8,6 @@
 #include "plat_android.h"
 #include "image.h"
 #include "glview.h"
-#include "settings.h"
 
 #include <SDL3/SDL.h>
 #include <GLES2/gl2.h>
@@ -30,13 +29,6 @@
 static SDL_Window *g_win = NULL;
 static SDL_GLContext g_ctx = NULL;
 static int g_w = 1280, g_h = 720;
-static int g_rw = 1280, g_rh = 720;
-static float g_render_scale = 0.80f;
-static GLuint g_scale_fbo = 0;
-static GLuint g_scale_tex = 0;
-static GLuint g_scale_dep = 0;
-static int g_scale_w = 0;
-static int g_scale_h = 0;
 static unsigned g_frame = 0;
 static int g_inited = 0;
 static GLuint g_prog = 0;
@@ -314,67 +306,8 @@ static void gles_shutdown(void) {
 }
 
 static const char *gles_report(void) { return "render: Android GLES2 diagnostic backend (Task 011)"; }
-static float gles_render_scale(void) {
-#ifdef __ANDROID__
-    float s = settings_value("Render Scale", 100.0f);
-    if (s > 1.5f) s = s / 100.0f;
-    if (s < 0.50f) s = 0.50f;
-    if (s > 1.0f) s = 1.0f;
-    return s;
-#else
-    return 1.0f;
-#endif
-}
-static void gles_scale_ensure(int w, int h) {
-    if (w <= 0 || h <= 0) return;
-    if (g_scale_fbo && g_scale_w == w && g_scale_h == h) return;
-    if (g_scale_tex) { GLuint t=g_scale_tex; glDeleteTextures(1,&t); g_scale_tex=0; }
-    if (g_scale_dep) { GLuint r=g_scale_dep; glDeleteRenderbuffers(1,&r); g_scale_dep=0; }
-    if (g_scale_fbo) { GLuint f=g_scale_fbo; glDeleteFramebuffers(1,&f); g_scale_fbo=0; }
-    glGenTextures(1, &g_scale_tex);
-    glBindTexture(GL_TEXTURE_2D, g_scale_tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-    glGenRenderbuffers(1, &g_scale_dep);
-    glBindRenderbuffer(GL_RENDERBUFFER, g_scale_dep);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, w, h);
-    glGenFramebuffers(1, &g_scale_fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, g_scale_fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_scale_tex, 0);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, g_scale_dep);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        MF_GL_LOGE("render scale fbo incomplete (%dx%d), disabling", w, h);
-        if (g_scale_tex) { GLuint t=g_scale_tex; glDeleteTextures(1,&t); g_scale_tex=0; }
-        if (g_scale_dep) { GLuint r=g_scale_dep; glDeleteRenderbuffers(1,&r); g_scale_dep=0; }
-        if (g_scale_fbo) { GLuint f=g_scale_fbo; glDeleteFramebuffers(1,&f); g_scale_fbo=0; }
-        g_scale_w = 0; g_scale_h = 0;
-        g_render_scale = 1.0f;
-        g_w = g_rw; g_h = g_rh;
-        glBindTexture(GL_TEXTURE_2D, 0);
-        glBindRenderbuffer(GL_RENDERBUFFER, 0);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        return;
-    }
-    g_scale_w = w; g_scale_h = h;
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glBindRenderbuffer(GL_RENDERBUFFER, 0);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-}
-static GLuint gles_screen_fbo(void) {
-    if (g_render_scale < 0.999f) { gles_scale_ensure(g_w, g_h); return g_scale_fbo; }
-    return 0;
-}
 static void gles_screen_size(int *w, int *h) {
-    int sw, sh;
-    if (g_win) SDL_GetWindowSizeInPixels(g_win, &sw, &sh);
-    else { sw = g_w; sh = g_h; }
-    g_rw = sw; g_rh = sh;
-    g_render_scale = gles_render_scale();
-    g_w = (int)((float)sw * g_render_scale); if (g_w < 320) g_w = 320;
-    g_h = (int)((float)sh * g_render_scale); if (g_h < 240) g_h = 240;
+    if (g_win) SDL_GetWindowSizeInPixels(g_win, &g_w, &g_h);
     if (w) *w = g_w; if (h) *h = g_h;
 }
 
@@ -389,20 +322,7 @@ static void gles_frame_begin(void) {
     if (!SDL_GL_GetCurrentContext()) {
         if (g_ctx && g_win) SDL_GL_MakeCurrent(g_win, g_ctx);
     }
-    {
-        int sw=0, sh=0;
-        if (g_win) SDL_GetWindowSizeInPixels(g_win, &sw, &sh);
-        g_rw = sw; g_rh = sh;
-        g_render_scale = gles_render_scale();
-        g_w = (int)((float)sw * g_render_scale); if (g_w < 320) g_w = 320;
-        g_h = (int)((float)sh * g_render_scale); if (g_h < 240) g_h = 240;
-    }
-    if (g_render_scale < 0.999f) {
-        gles_scale_ensure(g_w, g_h);
-        glBindFramebuffer(GL_FRAMEBUFFER, g_scale_fbo);
-    } else {
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    }
+    if (g_win) SDL_GetWindowSizeInPixels(g_win, &g_w, &g_h);
     glViewport(0, 0, g_w > 0 ? g_w : 1, g_h > 0 ? g_h : 1);
     glDisable(GL_SCISSOR_TEST);
     glDepthMask(GL_TRUE);
@@ -422,70 +342,6 @@ static unsigned g_fps_frames = 0;
    gles_sun_shadow_set, so without this the last race's rain stays on their car. */
 static int g_wet_seen;
 static void gles_wet_forget(void);
-static void gles_present_scaled(void) {
-    static GLuint prog = 0, vb = 0;
-    static GLint a_pos = -1, a_uv = -1, u_tex = -1;
-    if (g_render_scale >= 0.999f || !g_scale_tex) return;
-    if (!prog) {
-        const char *vs =
-            "attribute vec2 aPos;\n"
-            "attribute vec2 aUv;\n"
-            "varying vec2 vUv;\n"
-            "void main(){ vUv=aUv; gl_Position=vec4(aPos,0.0,1.0); }\n";
-        const char *fs =
-            "#ifdef GL_ES\nprecision mediump float;\n#endif\n"
-            "varying vec2 vUv;\n"
-            "uniform sampler2D uTex;\n"
-            "void main(){ gl_FragColor=texture2D(uTex,vUv); }\n";
-        GLuint v = glCreateShader(GL_VERTEX_SHADER);
-        GLuint f = glCreateShader(GL_FRAGMENT_SHADER);
-        GLint ok = 0; GLsizei len = 0;
-        glShaderSource(v,1,&vs,NULL); glCompileShader(v);
-        glGetShaderiv(v,GL_COMPILE_STATUS,&ok);
-        if(!ok){ char log[512]; glGetShaderInfoLog(v,sizeof(log),&len,log); MF_GL_LOGE("scale vs: %s", log); glDeleteShader(v); glDeleteShader(f); return; }
-        glShaderSource(f,1,&fs,NULL); glCompileShader(f);
-        glGetShaderiv(f,GL_COMPILE_STATUS,&ok);
-        if(!ok){ char log[512]; glGetShaderInfoLog(f,sizeof(log),&len,log); MF_GL_LOGE("scale fs: %s", log); glDeleteShader(v); glDeleteShader(f); return; }
-        prog = glCreateProgram(); glAttachShader(prog,v); glAttachShader(prog,f); glLinkProgram(prog);
-        glDeleteShader(v); glDeleteShader(f);
-        glGetProgramiv(prog,GL_LINK_STATUS,&ok);
-        if(!ok){ char log[512]; glGetProgramInfoLog(prog,sizeof(log),&len,log); MF_GL_LOGE("scale link: %s", log); glDeleteProgram(prog); prog=0; return; }
-        a_pos = glGetAttribLocation(prog, "aPos");
-        a_uv = glGetAttribLocation(prog, "aUv");
-        u_tex = glGetUniformLocation(prog, "uTex");
-    }
-    if (!prog) return;
-    if (!vb) glGenBuffers(1, &vb);
-    {
-        const GLfloat verts[] = {
-            -1.f,-1.f, 0.f,0.f,
-             1.f,-1.f, 1.f,0.f,
-            -1.f, 1.f, 0.f,1.f,
-             1.f, 1.f, 1.f,1.f
-        };
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glViewport(0, 0, g_rw > 0 ? g_rw : g_w, g_rh > 0 ? g_rh : g_h);
-        glDisable(GL_DEPTH_TEST);
-        glDisable(GL_BLEND);
-        glDisable(GL_SCISSOR_TEST);
-        glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
-        glUseProgram(prog);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, g_scale_tex);
-        glUniform1i(u_tex, 0);
-        glBindBuffer(GL_ARRAY_BUFFER, vb);
-        glBufferData(GL_ARRAY_BUFFER, sizeof(verts), verts, GL_STREAM_DRAW);
-        if (a_pos >= 0) { glEnableVertexAttribArray((GLuint)a_pos); glVertexAttribPointer((GLuint)a_pos,2,GL_FLOAT,GL_FALSE,4*sizeof(GLfloat),(const void*)0); }
-        if (a_uv >= 0) { glEnableVertexAttribArray((GLuint)a_uv); glVertexAttribPointer((GLuint)a_uv,2,GL_FLOAT,GL_FALSE,4*sizeof(GLfloat),(const void*)(2*sizeof(GLfloat))); }
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-        if (a_pos >= 0) glDisableVertexAttribArray((GLuint)a_pos);
-        if (a_uv >= 0) glDisableVertexAttribArray((GLuint)a_uv);
-        glBindBuffer(GL_ARRAY_BUFFER, 0);
-        glBindTexture(GL_TEXTURE_2D, 0);
-        glUseProgram(0);
-    }
-}
-
 static void gles_frame_end(int system_dialog) {
     if (!g_wet_seen) gles_wet_forget();
     g_wet_seen = 0;
@@ -527,7 +383,6 @@ static void gles_frame_end(int system_dialog) {
             }
         }
     }
-    if (g_render_scale < 0.999f) gles_present_scaled();
     g_frame++;
     SDL_GL_SwapWindow(g_win);
     log_gl("swap");
@@ -550,44 +405,26 @@ static void gles_frame_end(int system_dialog) {
 static unsigned gles_frame_number(void) { return g_frame; }
 static void gles_finish(void) { if(g_inited) glFinish(); }
 static int g_target_mirror = 0;
-static GLuint g_last_bound_fbo = 0;
-static unsigned char g_fbo_seen[4096];
-static void gles_target_seen_clear(unsigned id){ if(id < 4096) g_fbo_seen[id] = 0; if(g_last_bound_fbo == (GLuint)id) g_last_bound_fbo = 0; }
 static void gles_target_bind(const GlTarget *t) {
     static int last_w = -1, last_h = -1;
-    static int bad_target_logged = 0;
     if(!g_inited) return;
     if (t && t->fbo) {
-        unsigned id = (unsigned)t->fbo;
-        int first = (id < 4096) ? !g_fbo_seen[id] : 1;
         snprintf(g_last_op, sizeof(g_last_op), "target bind fbo=%u %dx%d", (unsigned)t->fbo, t->w, t->h);
         glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)t->fbo);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         glDepthMask(GL_TRUE);
-        if ((GLuint)t->fbo != g_last_bound_fbo) {
-            if (first || (g_last_bound_fbo == 0 && t->h <= 128)) {
-                glClearColor(0.58f, 0.72f, 0.88f, 1.0f);
-                glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-            } else {
-                glClear(GL_DEPTH_BUFFER_BIT);
-            }
-        }
-        if (id < 4096) g_fbo_seen[id] = 1;
-        g_last_bound_fbo = (GLuint)t->fbo;
+        glClearColor(0.58f, 0.72f, 0.88f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glViewport(0, 0, t->w, t->h);
         g_target_mirror = (t->h > 0 && t->h <= 256) ? 1 : 0;
         gl_check("target_bind");
         if (t->w != last_w || t->h != last_h) { last_w = t->w; last_h = t->h;
             MF_GL_LOGI("target bind: fbo=%u %dx%d", (unsigned)t->fbo, t->w, t->h); }
-    } else if (t && !t->fbo) {
-        if (!bad_target_logged) { bad_target_logged = 1; MF_GL_LOGI("target bind: invalid target (no fbo), skip"); }
-        return;
     } else {
-        GLuint sfbo = gles_screen_fbo();
         g_fbo_bound = 0;
         g_target_mirror = 0;
-        g_last_bound_fbo = sfbo;
-        glBindFramebuffer(GL_FRAMEBUFFER, sfbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, g_w, g_h);
         last_w = last_h = -1;
     }
@@ -682,7 +519,7 @@ static int gles_target_create(GlTarget *t, int w, int h, int with_depth) {
 static void gles_target_free(GlTarget *t) {
     if (!t) return;
     MF_GL_LOGI("target free: fbo=%u tex=%u %dx%d", (unsigned)t->fbo, (unsigned)t->tex, t->w, t->h);
-    if (t->fbo) { GLuint f = (GLuint)t->fbo; gles_target_seen_clear((unsigned)f); glDeleteFramebuffers(1, &f); }
+    if (t->fbo) { GLuint f = (GLuint)t->fbo; glDeleteFramebuffers(1, &f); }
     if (t->tex) { GLuint x = (GLuint)t->tex; glDeleteTextures(1, &x); }
     if (t->depth) { GLuint d = (GLuint)t->depth; glDeleteRenderbuffers(1, &d); }
     memset(t, 0, sizeof(*t));
@@ -1385,6 +1222,7 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
             " float sunup = clamp(sunDirW.y, -1.0, 1.0);\n"
             " float moonup = clamp(moonDirW.y, -1.0, 1.0);\n"
             " float dayk = max(smoothstep(-0.12, 0.25, sunup), clamp(sunI * 0.10, 0.0, 1.0));\n"
+            " dayk = smoothstep(-0.12, 0.20, sunup);\n"
             " float nightk = 1.0 - smoothstep(-0.20, 0.05, sunup);\n"
             " float dusk = smoothstep(0.32, -0.02, sunup) * smoothstep(-0.30, 0.06, sunup);\n"
             " vec3 fogc = max(vFogColor.rgb, vec3(0.02,0.03,0.05));\n"
@@ -1392,6 +1230,8 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
             " vec3 hazeC = max(uSky[11].rgb, fogc);\n"
             " vec3 keyC = max(uSky[3].rgb, vec3(1.0,0.95,0.9));\n"
             " float sunAng = max(uSky[17].x, 0.0045);\n"
+            " ambT = min(ambT, vec3(0.40,0.55,0.90)); hazeC = min(hazeC, vec3(0.70,0.76,0.86));\n"
+            " keyC = keyC / max(max(keyC.r, max(keyC.g, keyC.b)), 1.0) * 0.75;\n"
             " float sunDiscI = max(uSky[17].y, 1.0);\n"
             " float cov = clamp(uSky[6].x, 0.0, 1.0);\n"
             " float ckind = clamp(uSky[6].y, 0.0, 1.0);\n"
@@ -1450,17 +1290,19 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
             "    if (hMask > 0.001) {\n"
             "     vec3 windPos = pos * 1.6 + vec3(windx*30.0 + t*0.15, 0.0, windy*30.0 + t*0.05);\n"
             "     float baseN = fbm3(windPos);\n"
+            "     baseN += (n3(windPos * 5.3) - 0.5) * 0.18;\n"
             "     float covv = max(cov, 0.25);\n"
             "     float th = mix(0.48, 0.30, covv);\n"
             "     float dens = smoothstep(th, th + 0.22, baseN * hMask);\n"
             "     if (dens > 0.005) {\n"
             "      float lightD = 0.0;\n"
             "      vec3 lp = pos;\n"
-            "      for (int j=0;j<2;j++) { lp += sunDirW * 0.10; float lh = clamp((lp.y-cloudBottom)/(cloudTop-cloudBottom),0.0,1.0); float lm = smoothstep(0.0,0.18,lh)*(1.0-smoothstep(0.65,1.0,lh)); lightD += smoothstep(th, th+0.30, fbm3(lp*1.6 + vec3(windx*30.0 + t*0.15,0.0,windy*30.0 + t*0.05)) * lm) * 0.09; }\n"
+            "      for (int j=0;j<2;j++) { lp += sunDirW * 0.12; float lh = clamp((lp.y-cloudBottom)/(cloudTop-cloudBottom),0.0,1.0); float lm = smoothstep(0.0,0.18,lh)*(1.0-smoothstep(0.65,1.0,lh)); lightD += smoothstep(th, th+0.30, fbm3(lp*1.6 + vec3(windx*30.0 + t*0.15,0.0,windy*30.0 + t*0.05)) * lm) * 0.08; }\n"
             "      float lightEnergy = exp(-lightD * 4.5);\n"
             "      vec3 ambient = mix(vec3(0.0), mix(dayHor*0.75, dayZen*0.8, h), dayk);\n"
             "      vec3 sunLight = mix(vec3(0.0), keyC * vec3(1.0,0.96,0.90) * lightEnergy * (1.0 + hg*1.2), dayk);\n"
             "      vec3 sCol = ambient + sunLight;\n"
+            "      sCol = sCol / (1.0 + 0.45 * sCol) * 1.1;\n"
             "      float sigma = dens * 2.2;\n"
             "      float stepTrans = exp(-sigma * stepSize);\n"
             "      scat += trans * sCol * (1.0 - stepTrans);\n"
@@ -1490,6 +1332,14 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
             " col += moonCol * pow(md, 64.0) * 0.16 * moonVis;\n"
             " col += moonCol * pow(md, 900.0) * 1.0 * moonVis;\n"
             " col += vec3(0.95,0.97,1.0) * moonCore * 1.2 * moonVis;\n"
+            " float over = smoothstep(0.55, 0.92, cov);\n"
+            " if (over > 0.0) {\n"
+            "  vec2 ouv = rayW.xz / (up + 0.25) * 1.4 + vec2(windx, windy) * 8.0 + vec2(t * 0.4, t * 0.1);\n"
+            "  float otex = fbm(ouv);\n"
+            "  vec3 grey = mix(vec3(0.50,0.53,0.58), vec3(0.24,0.26,0.31), clamp(uSky[6].w, 0.0, 1.0));\n"
+            "  grey *= (0.62 + 0.75 * otex) * mix(1.08, 0.88, up) * dayk;\n"
+            "  col = mix(col, grey, over);\n"
+            " }\n"
             " col = clamp(col, 0.0, 1.0);\n"
             " gl_FragColor = vec4(col, 1.0);\n"
             "}\n");
