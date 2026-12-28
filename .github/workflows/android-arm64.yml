@@ -82,9 +82,7 @@ jobs:
           grep -nE 'PIC|pic' build/android-ndk/ffmpeg/config.h | head -20 || true
           echo "==compile_commands avio/id3v2 (command proof)=="
           if [ -f build/android-ndk/compile_commands.json ]; then
-            python3 -c "import json; cmds=json.load(open('build/android-ndk/compile_commands.json')); found=set(); 
-for n in ['libavformat/avio.c','libavformat/id3v2.c','libavcodec/bink.c','libavutil/mem.c']:
-  [ (found.add(n), print('---',n), print((c.get('command') or ' '.join(c.get('arguments',[])))[:2000])) for c in cmds if n not in found and c.get('file','').endswith(n) ]" || true
+            python3 -c "import json; cmds=json.load(open('build/android-ndk/compile_commands.json')); found=set(); [ (found.add(n), print('---',n), print((c.get('command') or ' '.join(c.get('arguments',[])))[:2000]) ) for n in ['libavformat/avio.c','libavformat/id3v2.c','libavcodec/bink.c','libavutil/mem.c'] for c in cmds if n not in found and c.get('file','').endswith(n) ]" || true
           fi
           echo "==avio.o relocations (llvm-readelf)=="
           NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
