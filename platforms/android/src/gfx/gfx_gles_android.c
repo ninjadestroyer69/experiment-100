@@ -417,6 +417,8 @@ static void gles_frame_begin(void) {
 static uint64_t g_last_swap_ns = 0;
 static uint64_t g_fps_accum_ns = 0;
 static unsigned g_fps_frames = 0;
+static float g_last_fps = 0.0f;
+float gfx_android_last_fps(void) { return g_last_fps; }
 
 /* Wet state lasts only while frames keep setting it: the showroom and menus never call
    gles_sun_shadow_set, so without this the last race's rain stays on their car. */
@@ -539,6 +541,7 @@ static void gles_frame_end(int system_dialog) {
         if (g_fps_frames >= 120) {
             double ms = (double)g_fps_accum_ns / 1e6 / (double)g_fps_frames;
             double fps = g_fps_accum_ns ? 1e9 * (double)g_fps_frames / (double)g_fps_accum_ns : 0.0;
+            g_last_fps = (float)fps;
             MF_GL_LOGI("perf: %.1f fps, %.2f ms/frame (frame=%u size=%dx%d draw2d=%u drawi=%u)",
                        fps, ms, g_frame, g_w, g_h, g_frame_draw2d, g_frame_drawi);
             g_fps_accum_ns = 0;

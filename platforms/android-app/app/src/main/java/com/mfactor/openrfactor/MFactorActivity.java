@@ -71,6 +71,11 @@ public class MFactorActivity extends SDLActivity {
 
     private static native void nativeKey(int scancode, boolean down);
     private static native boolean nativeIsRaceActive();
+    private static native float nativeGetFps();
+
+    private float getFps() {
+        try { return nativeGetFps(); } catch (Throwable ignored) { return 0f; }
+    }
 
     /** Touch trace to Download/MFactor-touch.txt (readable without a PC). */
     private static void touchLog(String what) {
@@ -669,6 +674,26 @@ public class MFactorActivity extends SDLActivity {
         return true;
     }
 
+    private TextView fpsLabel;
+
+    private void ensureFpsLabel() {
+        if (fpsLabel != null) return;
+        FrameLayout root = (FrameLayout) getWindow().getDecorView();
+        fpsLabel = new TextView(this);
+        fpsLabel.setTextColor(0xFFB8FF7A);
+        fpsLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        fpsLabel.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        fpsLabel.setPadding(dp(8), dp(4), dp(8), dp(4));
+        fpsLabel.setBackground(rounded(0x66000000, 8, 0x33000000));
+        fpsLabel.setText("FPS --");
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.TOP | Gravity.END;
+        lp.topMargin = dp(8);
+        lp.rightMargin = dp(8);
+        root.addView(fpsLabel, lp);
+    }
+
     private void startRaceUiPoll() {
         final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
         final Runnable[] r = new Runnable[1];
@@ -677,10 +702,17 @@ public class MFactorActivity extends SDLActivity {
                 boolean racing = false;
                 try { racing = nativeIsRaceActive(); } catch (Throwable ignored) {}
                 try { com.mfactor.openrfactor.SimControls.setRaceMode(racing); } catch (Throwable ignored) {}
-                h.postDelayed(r[0], 1000);
+                try {
+                    ensureFpsLabel();
+                    if (fpsLabel != null) {
+                        fpsLabel.setVisibility(racing ? View.VISIBLE : View.GONE);
+                        if (racing) fpsLabel.setText(String.format(java.util.Locale.US, "FPS %.1f", getFps()));
+                    }
+                } catch (Throwable ignored) {}
+                h.postDelayed(r[0], 250);
             }
         };
-        h.postDelayed(r[0], 1000);
+        h.postDelayed(r[0], 250);
     }
 
     private void addControls() {
