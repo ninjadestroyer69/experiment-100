@@ -134,7 +134,7 @@ public class MFactorActivity extends SDLActivity {
 
     // ------------------------------------------------------------------ full-screen pages
 
-    private LinearLayout pageLayer;
+    private View pageLayer;
 
     private static class Row {
         final String label;
@@ -163,25 +163,69 @@ public class MFactorActivity extends SDLActivity {
     }
 
     private void pageRow(LinearLayout page, Row r) {
+        boolean primary = r.colour == 0xFFE8611C;
+        boolean danger = r.colour == 0xFFFF8080;
+        boolean cancel = r.colour == 0xFF9A9AA6;
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(primary ? 18 : 16), dp(primary ? 16 : 13), dp(16), dp(primary ? 16 : 13));
+
+        GradientDrawable g;
+        if (primary) {
+            g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{0xFFE8611C, 0xFFB94A14});
+            g.setCornerRadius(dp(6));
+            g.setStroke(dp(1), 0x55FFB07A);
+        } else if (danger) {
+            g = rounded(0x18FF4D4D, 6, 0x33FF6B6B);
+        } else {
+            g = new GradientDrawable();
+            g.setColor(0xCC15181E);
+            g.setCornerRadius(dp(6));
+            g.setStroke(dp(1), 0xFF2A2F38);
+        }
+        row.setBackground(g);
+
+        View marker = new View(this);
+        GradientDrawable mg = new GradientDrawable();
+        mg.setCornerRadius(dp(2));
+        mg.setColor(primary ? 0xFFFFFFFF : (danger ? 0xFFFF6B6B : 0xFFE8611C));
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(4), dp(primary ? 22 : 18));
+        mlp.rightMargin = dp(14);
+        row.addView(marker, mlp);
+        marker.setBackground(mg);
+        marker.setAlpha(cancel ? 0.35f : 1.0f);
+
         TextView b = new TextView(this);
-        b.setText(r.label);
-        b.setTextColor(r.colour);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        b.setText(r.label.toUpperCase());
+        b.setTextColor(primary ? 0xFFFFFFFF : (danger ? 0xFFFF8A8A : (cancel ? 0xFFB8BCC8 : 0xFFF1F2F4)));
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, primary ? 16 : 14);
         b.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        b.setPadding(dp(16), dp(15), dp(16), dp(15));
-        GradientDrawable g = rounded(0x14FFFFFF, 10, 0x10FFFFFF);
-        b.setBackground(g);
-        b.setOnClickListener(v -> {
-            g.setColor(0x33E8611C);
-            b.postDelayed(() -> {
+        b.setLetterSpacing(0.08f);
+        row.addView(b, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView arrow = new TextView(this);
+        arrow.setText(cancel ? "" : ">");
+        arrow.setTextColor(primary ? 0xFFFFFFFF : 0xFFE8611C);
+        arrow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        arrow.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+        arrow.setAlpha(primary ? 0.9f : 0.7f);
+        row.addView(arrow);
+
+        row.setOnClickListener(v -> {
+            g.setColor(primary ? 0xFFFF7A33 : 0xFF2A2F38);
+            row.postDelayed(() -> {
                 dismissPage();
                 if (r.action != null) r.action.run();
-            }, 90);
+            }, 80);
         });
+
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(10);
-        page.addView(b, lp);
+        lp.topMargin = dp(8);
+        page.addView(row, lp);
     }
 
     /** A full-screen menu page in the game's style (not a floating dialog). */
@@ -189,59 +233,141 @@ public class MFactorActivity extends SDLActivity {
         try {
             dismissPage();
             FrameLayout root = (FrameLayout) getWindow().getDecorView();
+
+            FrameLayout bgWrap = new FrameLayout(this);
+            GradientDrawable bg = new GradientDrawable(
+                    GradientDrawable.Orientation.BL_TR,
+                    new int[]{0xFF090A0D, 0xFF101319, 0xFF0B0C10});
+            bgWrap.setBackground(bg);
+            bgWrap.setClickable(true);
+
+            /* subtle right-side accent panel */
+            View side = new View(this);
+            GradientDrawable sideBg = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0x22E8611C, 0x08E8611C, 0x00000000});
+            side.setBackground(sideBg);
+            FrameLayout.LayoutParams sideLp = new FrameLayout.LayoutParams(dp(220), FrameLayout.LayoutParams.MATCH_PARENT);
+            sideLp.gravity = android.view.Gravity.END;
+            bgWrap.addView(side, sideLp);
+
             LinearLayout page = new LinearLayout(this);
             page.setOrientation(LinearLayout.VERTICAL);
-            page.setBackgroundColor(0xF00C0C10);
-            page.setPadding(dp(48), dp(32), dp(48), dp(32));
-            page.setClickable(true);
+            page.setPadding(dp(40), dp(26), dp(40), dp(24));
+
+            TextView brand = new TextView(this);
+            brand.setText("M F A C T O R");
+            brand.setTextColor(0xFFE8611C);
+            brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            brand.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            brand.setLetterSpacing(0.35f);
+            page.addView(brand);
 
             TextView t = new TextView(this);
-            t.setText(title);
-            t.setTextColor(0xFFFFFFFF);
-            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 36);
+            t.setText(title.toUpperCase());
+            t.setTextColor(0xFFF5F5F5);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 38);
             t.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC));
+            t.setPadding(0, dp(2), 0, 0);
             page.addView(t);
+
+            View accent = new View(this);
+            GradientDrawable ag = new GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{0xFFE8611C, 0xFFFFA45A, 0x00E8611C});
+            accent.setBackground(ag);
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(dp(260), dp(3));
+            alp.topMargin = dp(10);
+            alp.bottomMargin = dp(8);
+            page.addView(accent, alp);
 
             if (subtitle != null) {
                 TextView st = new TextView(this);
                 st.setText(subtitle);
-                st.setTextColor(0xFF9A9AA6);
+                st.setTextColor(0xFFA7ADB8);
                 st.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                st.setLineSpacing(dp(2), 1.0f);
                 st.setPadding(0, dp(4), 0, 0);
                 page.addView(st);
             }
 
             if (path != null) {
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                GradientDrawable cg = new GradientDrawable();
+                cg.setColor(0xCC12151B);
+                cg.setCornerRadius(dp(8));
+                cg.setStroke(dp(1), 0xFF2D3440);
+                card.setBackground(cg);
+                card.setPadding(dp(16), dp(12), dp(16), dp(12));
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                clp.topMargin = dp(16);
+                page.addView(card, clp);
+
+                TextView lbl = new TextView(this);
+                lbl.setText("GAME DIRECTORY");
+                lbl.setTextColor(0xFFE8611C);
+                lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+                lbl.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+                lbl.setLetterSpacing(0.18f);
+                card.addView(lbl);
+
                 TextView chip = new TextView(this);
                 chip.setText(path);
-                chip.setTextColor(0xFF9FD4FF);
+                chip.setTextColor(0xFFDCE2EE);
                 chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
                 chip.setTypeface(Typeface.MONOSPACE);
-                chip.setPadding(dp(12), dp(8), dp(12), dp(8));
-                chip.setBackground(rounded(0x66101018, 8, 0x22FFFFFF));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                lp.topMargin = dp(14);
-                page.addView(chip, lp);
+                chip.setPadding(0, dp(6), 0, 0);
+                card.addView(chip);
             }
 
             if (error != null) {
                 TextView e = new TextView(this);
                 e.setText(error);
-                e.setTextColor(0xFFFF6B6B);
+                e.setTextColor(0xFFFF9A9A);
                 e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-                e.setPadding(0, dp(8), 0, 0);
-                page.addView(e);
+                e.setBackground(rounded(0x22FF4D4D, 8, 0x44FF6B6B));
+                e.setPadding(dp(12), dp(10), dp(12), dp(10));
+                LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                elp.topMargin = dp(12);
+                page.addView(e, elp);
             }
 
-            TextView gap = new TextView(this);
-            gap.setPadding(0, dp(10), 0, 0);
-            page.addView(gap);
+            TextView menuLbl = new TextView(this);
+            menuLbl.setText("MAIN MENU");
+            menuLbl.setTextColor(0xFF7E8694);
+            menuLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            menuLbl.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            menuLbl.setLetterSpacing(0.22f);
+            LinearLayout.LayoutParams mllp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            mllp.topMargin = dp(20);
+            mllp.bottomMargin = dp(4);
+            page.addView(menuLbl, mllp);
+
             for (Row r : rows) pageRow(page, r);
 
-            root.addView(page, new FrameLayout.LayoutParams(
+            TextView footer = new TextView(this);
+            footer.setText("MFACTOR  //  ANDROID");
+            footer.setTextColor(0xFF5A6070);
+            footer.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            footer.setLetterSpacing(0.15f);
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            flp.topMargin = dp(22);
+            page.addView(footer, flp);
+
+            ScrollView scroll = new ScrollView(this);
+            scroll.setFillViewport(true);
+            scroll.addView(page, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+            bgWrap.addView(scroll, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-            pageLayer = page;
+            root.addView(bgWrap, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            pageLayer = bgWrap;
         } catch (Exception e) {
             Log.e(TAG, "Page failed", e);
         }
