@@ -9,7 +9,9 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 get_filename_component(RFPC_REPO_DIR "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${RFPC_REPO_DIR}/dist/android-ndk")
+if(NOT CMAKE_LIBRARY_OUTPUT_DIRECTORY)
+  set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${RFPC_REPO_DIR}/dist/android-ndk")
+endif()
 
 find_package(SDL3 REQUIRED CONFIG)
 # zlib is provided by Android NDK
