@@ -159,7 +159,10 @@ function(rfv_ffmpeg)
   separate_arguments(_asflags UNIX_COMMAND "${_v_ASFLAGS}")
   set(_copts)
   foreach(f ${_cflags})
-    if(NOT f MATCHES "^-W" AND NOT f MATCHES "^-fdiagnostics-color" AND NOT f MATCHES "^-g")
+    if(NOT f MATCHES "^-W" AND NOT f MATCHES "^-fdiagnostics-color" AND NOT f MATCHES "^-g"
+       AND NOT f STREQUAL "-fPIE" AND NOT f STREQUAL "-fpie"
+       AND NOT f STREQUAL "-fno-pic" AND NOT f STREQUAL "-fno-PIC"
+       AND NOT f STREQUAL "-fno-pie" AND NOT f STREQUAL "-fno-PIE")
       list(APPEND _copts "${f}")
     endif()
   endforeach()
