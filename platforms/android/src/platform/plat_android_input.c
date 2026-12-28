@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "plat.h"
+#include "gfx_pc.h"
 #include "plat_android.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_system.h>
@@ -163,6 +164,18 @@ unsigned plat_surface_size(int *w, int *h) {
     return g_surface_seq;
 }
 
+static void android_scale_mouse(int *x, int *y, int *dx, int *dy) {
+    int sw = 0, sh = 0, nw = 0, nh = 0;
+    gfx_screen_size(&sw, &sh);
+    if (g_win) SDL_GetWindowSizeInPixels(g_win, &nw, &nh);
+    if (nw > 0 && nh > 0 && sw > 0 && sh > 0 && (sw != nw || sh != nh)) {
+        if (x) *x = (*x * sw) / nw;
+        if (y) *y = (*y * sh) / nh;
+        if (dx) *dx = (*dx * sw) / nw;
+        if (dy) *dy = (*dy * sh) / nh;
+    }
+}
+
 void android_input_pump(void) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -171,17 +184,22 @@ void android_input_pump(void) {
         case SDL_EVENT_WINDOW_FOCUS_GAINED: g_focus = 1; break;
         case SDL_EVENT_WINDOW_FOCUS_LOST: g_focus = 0; break;
         case SDL_EVENT_WINDOW_RESIZED: g_w = e.window.data1; g_h = e.window.data2; g_surface_seq++; break;
-        case SDL_EVENT_MOUSE_MOTION:
-            g_mouse_x = (int)e.motion.x; g_mouse_y = (int)e.motion.y;
-            g_mouse_dx += e.motion.xrel; g_mouse_dy += e.motion.yrel; g_mouse_inside = 1; break;
+        case SDL_EVENT_MOUSE_MOTION: {
+            int mx = (int)e.motion.x, my = (int)e.motion.y, mdx = (int)e.motion.xrel, mdy = (int)e.motion.yrel;
+            android_scale_mouse(&mx, &my, &mdx, &mdy);
+            g_mouse_x = mx; g_mouse_y = my;
+            g_mouse_dx += mdx; g_mouse_dy += mdy; g_mouse_inside = 1; break;
+        }
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP: {
             unsigned bit = 0;
+            int mx = (int)e.button.x, my = (int)e.button.y;
             if (e.button.button == SDL_BUTTON_LEFT) bit = PLAT_MOUSE_LEFT;
             else if (e.button.button == SDL_BUTTON_RIGHT) bit = PLAT_MOUSE_RIGHT;
             else if (e.button.button == SDL_BUTTON_MIDDLE) bit = PLAT_MOUSE_MIDDLE;
             if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) g_mouse_buttons |= bit; else g_mouse_buttons &= ~bit;
-            g_mouse_x = (int)e.button.x; g_mouse_y = (int)e.button.y; g_mouse_inside = 1;
+            android_scale_mouse(&mx, &my, 0, 0);
+            g_mouse_x = mx; g_mouse_y = my; g_mouse_inside = 1;
         } break;
         case SDL_EVENT_MOUSE_WHEEL:
             if (e.wheel.y > 0) g_mouse_wheel += (int)e.wheel.y;

@@ -8,6 +8,7 @@
 #include "plat_android.h"
 #include "image.h"
 #include "glview.h"
+#include "settings.h"
 
 #include <SDL3/SDL.h>
 #include <GLES2/gl2.h>
@@ -29,6 +30,13 @@
 static SDL_Window *g_win = NULL;
 static SDL_GLContext g_ctx = NULL;
 static int g_w = 1280, g_h = 720;
+static int g_rw = 1280, g_rh = 720;
+static float g_render_scale = 1.0f;
+static GLuint g_scale_fbo = 0;
+static GLuint g_scale_tex = 0;
+static GLuint g_scale_dep = 0;
+static int g_scale_w = 0;
+static int g_scale_h = 0;
 static unsigned g_frame = 0;
 static int g_inited = 0;
 static GLuint g_prog = 0;
@@ -306,8 +314,67 @@ static void gles_shutdown(void) {
 }
 
 static const char *gles_report(void) { return "render: Android GLES2 diagnostic backend (Task 011)"; }
+static float gles_render_scale(void) {
+#ifdef __ANDROID__
+    float s = settings_value("Render Scale", 100.0f);
+    if (s > 1.5f) s = s / 100.0f;
+    if (s < 0.50f) s = 0.50f;
+    if (s > 1.0f) s = 1.0f;
+    return s;
+#else
+    return 1.0f;
+#endif
+}
+static void gles_scale_ensure(int w, int h) {
+    if (w <= 0 || h <= 0) return;
+    if (g_scale_fbo && g_scale_w == w && g_scale_h == h) return;
+    if (g_scale_tex) { GLuint t=g_scale_tex; glDeleteTextures(1,&t); g_scale_tex=0; }
+    if (g_scale_dep) { GLuint r=g_scale_dep; glDeleteRenderbuffers(1,&r); g_scale_dep=0; }
+    if (g_scale_fbo) { GLuint f=g_scale_fbo; glDeleteFramebuffers(1,&f); g_scale_fbo=0; }
+    glGenTextures(1, &g_scale_tex);
+    glBindTexture(GL_TEXTURE_2D, g_scale_tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glGenRenderbuffers(1, &g_scale_dep);
+    glBindRenderbuffer(GL_RENDERBUFFER, g_scale_dep);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, w, h);
+    glGenFramebuffers(1, &g_scale_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, g_scale_fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_scale_tex, 0);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, g_scale_dep);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        MF_GL_LOGE("render scale fbo incomplete (%dx%d), disabling", w, h);
+        if (g_scale_tex) { GLuint t=g_scale_tex; glDeleteTextures(1,&t); g_scale_tex=0; }
+        if (g_scale_dep) { GLuint r=g_scale_dep; glDeleteRenderbuffers(1,&r); g_scale_dep=0; }
+        if (g_scale_fbo) { GLuint f=g_scale_fbo; glDeleteFramebuffers(1,&f); g_scale_fbo=0; }
+        g_scale_w = 0; g_scale_h = 0;
+        g_render_scale = 1.0f;
+        g_w = g_rw; g_h = g_rh;
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glBindRenderbuffer(GL_RENDERBUFFER, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        return;
+    }
+    g_scale_w = w; g_scale_h = h;
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+static GLuint gles_screen_fbo(void) {
+    if (g_render_scale < 0.999f) { gles_scale_ensure(g_w, g_h); return g_scale_fbo; }
+    return 0;
+}
 static void gles_screen_size(int *w, int *h) {
-    if (g_win) SDL_GetWindowSizeInPixels(g_win, &g_w, &g_h);
+    int sw, sh;
+    if (g_win) SDL_GetWindowSizeInPixels(g_win, &sw, &sh);
+    else { sw = g_w; sh = g_h; }
+    g_rw = sw; g_rh = sh;
+    g_render_scale = gles_render_scale();
+    g_w = (int)((float)sw * g_render_scale); if (g_w < 320) g_w = 320;
+    g_h = (int)((float)sh * g_render_scale); if (g_h < 240) g_h = 240;
     if (w) *w = g_w; if (h) *h = g_h;
 }
 
@@ -322,7 +389,20 @@ static void gles_frame_begin(void) {
     if (!SDL_GL_GetCurrentContext()) {
         if (g_ctx && g_win) SDL_GL_MakeCurrent(g_win, g_ctx);
     }
-    if (g_win) SDL_GetWindowSizeInPixels(g_win, &g_w, &g_h);
+    {
+        int sw=0, sh=0;
+        if (g_win) SDL_GetWindowSizeInPixels(g_win, &sw, &sh);
+        g_rw = sw; g_rh = sh;
+        g_render_scale = gles_render_scale();
+        g_w = (int)((float)sw * g_render_scale); if (g_w < 320) g_w = 320;
+        g_h = (int)((float)sh * g_render_scale); if (g_h < 240) g_h = 240;
+    }
+    if (g_render_scale < 0.999f) {
+        gles_scale_ensure(g_w, g_h);
+        glBindFramebuffer(GL_FRAMEBUFFER, g_scale_fbo);
+    } else {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
     glViewport(0, 0, g_w > 0 ? g_w : 1, g_h > 0 ? g_h : 1);
     glDisable(GL_SCISSOR_TEST);
     glDepthMask(GL_TRUE);
@@ -342,6 +422,70 @@ static unsigned g_fps_frames = 0;
    gles_sun_shadow_set, so without this the last race's rain stays on their car. */
 static int g_wet_seen;
 static void gles_wet_forget(void);
+static void gles_present_scaled(void) {
+    static GLuint prog = 0, vb = 0;
+    static GLint a_pos = -1, a_uv = -1, u_tex = -1;
+    if (g_render_scale >= 0.999f || !g_scale_tex) return;
+    if (!prog) {
+        const char *vs =
+            "attribute vec2 aPos;\n"
+            "attribute vec2 aUv;\n"
+            "varying vec2 vUv;\n"
+            "void main(){ vUv=aUv; gl_Position=vec4(aPos,0.0,1.0); }\n";
+        const char *fs =
+            "#ifdef GL_ES\nprecision mediump float;\n#endif\n"
+            "varying vec2 vUv;\n"
+            "uniform sampler2D uTex;\n"
+            "void main(){ gl_FragColor=texture2D(uTex,vUv); }\n";
+        GLuint v = glCreateShader(GL_VERTEX_SHADER);
+        GLuint f = glCreateShader(GL_FRAGMENT_SHADER);
+        GLint ok = 0; GLsizei len = 0;
+        glShaderSource(v,1,&vs,NULL); glCompileShader(v);
+        glGetShaderiv(v,GL_COMPILE_STATUS,&ok);
+        if(!ok){ char log[512]; glGetShaderInfoLog(v,sizeof(log),&len,log); MF_GL_LOGE("scale vs: %s", log); glDeleteShader(v); glDeleteShader(f); return; }
+        glShaderSource(f,1,&fs,NULL); glCompileShader(f);
+        glGetShaderiv(f,GL_COMPILE_STATUS,&ok);
+        if(!ok){ char log[512]; glGetShaderInfoLog(f,sizeof(log),&len,log); MF_GL_LOGE("scale fs: %s", log); glDeleteShader(v); glDeleteShader(f); return; }
+        prog = glCreateProgram(); glAttachShader(prog,v); glAttachShader(prog,f); glLinkProgram(prog);
+        glDeleteShader(v); glDeleteShader(f);
+        glGetProgramiv(prog,GL_LINK_STATUS,&ok);
+        if(!ok){ char log[512]; glGetProgramInfoLog(prog,sizeof(log),&len,log); MF_GL_LOGE("scale link: %s", log); glDeleteProgram(prog); prog=0; return; }
+        a_pos = glGetAttribLocation(prog, "aPos");
+        a_uv = glGetAttribLocation(prog, "aUv");
+        u_tex = glGetUniformLocation(prog, "uTex");
+    }
+    if (!prog) return;
+    if (!vb) glGenBuffers(1, &vb);
+    {
+        const GLfloat verts[] = {
+            -1.f,-1.f, 0.f,0.f,
+             1.f,-1.f, 1.f,0.f,
+            -1.f, 1.f, 0.f,1.f,
+             1.f, 1.f, 1.f,1.f
+        };
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, g_rw > 0 ? g_rw : g_w, g_rh > 0 ? g_rh : g_h);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_BLEND);
+        glDisable(GL_SCISSOR_TEST);
+        glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+        glUseProgram(prog);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, g_scale_tex);
+        glUniform1i(u_tex, 0);
+        glBindBuffer(GL_ARRAY_BUFFER, vb);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(verts), verts, GL_STREAM_DRAW);
+        if (a_pos >= 0) { glEnableVertexAttribArray((GLuint)a_pos); glVertexAttribPointer((GLuint)a_pos,2,GL_FLOAT,GL_FALSE,4*sizeof(GLfloat),(const void*)0); }
+        if (a_uv >= 0) { glEnableVertexAttribArray((GLuint)a_uv); glVertexAttribPointer((GLuint)a_uv,2,GL_FLOAT,GL_FALSE,4*sizeof(GLfloat),(const void*)(2*sizeof(GLfloat))); }
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        if (a_pos >= 0) glDisableVertexAttribArray((GLuint)a_pos);
+        if (a_uv >= 0) glDisableVertexAttribArray((GLuint)a_uv);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glUseProgram(0);
+    }
+}
+
 static void gles_frame_end(int system_dialog) {
     if (!g_wet_seen) gles_wet_forget();
     g_wet_seen = 0;
@@ -383,6 +527,7 @@ static void gles_frame_end(int system_dialog) {
             }
         }
     }
+    if (g_render_scale < 0.999f) gles_present_scaled();
     g_frame++;
     SDL_GL_SwapWindow(g_win);
     log_gl("swap");
@@ -422,9 +567,10 @@ static void gles_target_bind(const GlTarget *t) {
         if (t->w != last_w || t->h != last_h) { last_w = t->w; last_h = t->h;
             MF_GL_LOGI("target bind: fbo=%u %dx%d", (unsigned)t->fbo, t->w, t->h); }
     } else {
+        GLuint sfbo = gles_screen_fbo();
         g_fbo_bound = 0;
         g_target_mirror = 0;
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, sfbo);
         glViewport(0, 0, g_w, g_h);
         last_w = last_h = -1;
     }
