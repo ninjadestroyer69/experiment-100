@@ -176,7 +176,7 @@ if(RF_ANDROID_VULKAN)
     FetchContent_Declare(
       glslang
       GIT_REPOSITORY https://github.com/KhronosGroup/glslang.git
-      GIT_TAG 15.1.0
+      GIT_TAG 16.7.0
       GIT_SHALLOW TRUE
     )
     FetchContent_MakeAvailable(glslang)
