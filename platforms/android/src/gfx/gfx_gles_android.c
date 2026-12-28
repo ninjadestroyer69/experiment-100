@@ -316,7 +316,7 @@ static void gles_shutdown(void) {
 static const char *gles_report(void) { return "render: Android GLES2 diagnostic backend (Task 011)"; }
 static float gles_render_scale(void) {
 #ifdef __ANDROID__
-    float s = settings_value("~Render Scale", 0.80f);
+    float s = settings_value("~Render Scale", 1.0f);
     if (s < 0.50f) s = 0.50f;
     if (s > 1.0f) s = 1.0f;
     return s;
@@ -344,6 +344,19 @@ static void gles_scale_ensure(int w, int h) {
     glBindFramebuffer(GL_FRAMEBUFFER, g_scale_fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_scale_tex, 0);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, g_scale_dep);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        MF_GL_LOGE("render scale fbo incomplete (%dx%d), disabling", w, h);
+        if (g_scale_tex) { GLuint t=g_scale_tex; glDeleteTextures(1,&t); g_scale_tex=0; }
+        if (g_scale_dep) { GLuint r=g_scale_dep; glDeleteRenderbuffers(1,&r); g_scale_dep=0; }
+        if (g_scale_fbo) { GLuint f=g_scale_fbo; glDeleteFramebuffers(1,&f); g_scale_fbo=0; }
+        g_scale_w = 0; g_scale_h = 0;
+        g_render_scale = 1.0f;
+        g_w = g_rw; g_h = g_rh;
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glBindRenderbuffer(GL_RENDERBUFFER, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        return;
+    }
     g_scale_w = w; g_scale_h = h;
     glBindTexture(GL_TEXTURE_2D, 0);
     glBindRenderbuffer(GL_RENDERBUFFER, 0);
