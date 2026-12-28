@@ -9209,7 +9209,7 @@ int race_active(void) {
 }
 
 int race_touch_controls_on(void) {
-    return g_active && g_driving && !g_monitor_seen;
+    return g_active && g_driving;
 }
 
 /* The race's start procedure (the port starts it at the player's first drive, or at the end of the reconnaissance laps):
