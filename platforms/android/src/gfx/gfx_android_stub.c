@@ -35,4 +35,6 @@ struct SDL_Window *pc_window_open(void) { return android_window(); }
 struct SDL_Window *pc_window(void) { return android_window(); }
 int pc_window_windowed(void) { return 0; }
 int pc_quit_requested(void) { return 0; }
+#ifndef RF_ANDROID_VULKAN
 void pc_gfx_test_lost(int surface) { (void)surface; }
+#endif
