@@ -38,21 +38,33 @@ final class SimControls {
     private final Activity act;
     private final Input in;
     private final FrameLayout root;
+    private final FrameLayout container;
     private final SharedPreferences prefs;
     private boolean edit;
     private boolean resize_mode = false;
     private Control resizing_control = null;
     private float button_size = 1.0f;
+    private static SimControls sInstance;
 
     private SimControls(Activity a, Input i) {
         act = a;
         in = i;
         root = (FrameLayout) a.getWindow().getDecorView();
+        container = new FrameLayout(a);
+        container.setClickable(false);
+        container.setFocusable(false);
+        container.setVisibility(View.GONE);
         prefs = a.getSharedPreferences("pref_sim_layout", Context.MODE_PRIVATE);
+        sInstance = this;
     }
 
     static void add(Activity a, Input i) {
         new SimControls(a, i).build();
+    }
+
+    static void setRaceMode(boolean racing) {
+        if (sInstance == null || sInstance.container == null) return;
+        sInstance.container.setVisibility(racing ? View.VISIBLE : View.GONE);
     }
 
     private float dp(float v) {
@@ -60,6 +72,8 @@ final class SimControls {
     }
 
     private void build() {
+        root.addView(container, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         /* x, y are fractions of the free space, so nothing can start off screen */
         place(new Wheel(), "wheel", 190, 190, 0.02f, 0.97f);
         place(new Pedal("BRAKE", SC_DOWN, RED, 2), "brake", 88, 132, 0.87f, 0.97f);
@@ -85,17 +99,17 @@ final class SimControls {
         place(new Btn("STEER", 0, WHITE, () -> {
             boolean slider = !prefs.getBoolean("slider", false);
             prefs.edit().putBoolean("slider", slider).apply();
-            for (int k = 0; k < root.getChildCount(); k++) root.getChildAt(k).invalidate();
+            for (int k = 0; k < container.getChildCount(); k++) container.getChildAt(k).invalidate();
             toast(slider ? "Slider steering" : "Wheel steering");
         }), "mode", 64, 36, 0.01f, 0.46f);
     }
 
     private void place(final Control c, String name, int w, int h, float fx, float fy) {
         c.name = name;
-        root.addView(c, new FrameLayout.LayoutParams((int) dp(w), (int) dp(h)));
+        container.addView(c, new FrameLayout.LayoutParams((int) dp(w), (int) dp(h)));
         c.fx = prefs.getFloat(name + "_x", fx);
         c.fy = prefs.getFloat(name + "_y", fy);
-        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> c.reposition());
+        container.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> c.reposition());
         c.post(c::reposition);
     }
 

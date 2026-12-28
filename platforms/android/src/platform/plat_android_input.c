@@ -145,6 +145,12 @@ JNIEXPORT void JNICALL Java_com_mfactor_openrfactor_MFactorActivity_nativeAxis(J
         g_axis_set[axis] = 1;
     }
 }
+
+extern int race_active(void);
+JNIEXPORT jboolean JNICALL Java_com_mfactor_openrfactor_MFactorActivity_nativeIsRaceActive(JNIEnv *env, jclass cls) {
+    (void)env; (void)cls;
+    return race_active() ? JNI_TRUE : JNI_FALSE;
+}
 #endif
 void android_input_init(void) { g_w=1280; g_h=720; g_focus=1; g_surface_seq=1; }
 

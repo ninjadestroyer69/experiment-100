@@ -70,6 +70,7 @@ public class MFactorActivity extends SDLActivity {
     private static final int C_DARK = 0xFF0E0E12;
 
     private static native void nativeKey(int scancode, boolean down);
+    private static native boolean nativeIsRaceActive();
 
     /** Touch trace to Download/MFactor-touch.txt (readable without a PC). */
     private static void touchLog(String what) {
@@ -130,6 +131,7 @@ public class MFactorActivity extends SDLActivity {
 
         getWindow().getDecorView().post(this::addChips);
         getWindow().getDecorView().post(this::addControls);
+        startRaceUiPoll();
     }
 
     // ------------------------------------------------------------------ full-screen pages
@@ -664,6 +666,20 @@ public class MFactorActivity extends SDLActivity {
                 return true;
         }
         return true;
+    }
+
+    private void startRaceUiPoll() {
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable[] r = new Runnable[1];
+        r[0] = new Runnable() {
+            @Override public void run() {
+                boolean racing = false;
+                try { racing = nativeIsRaceActive(); } catch (Throwable ignored) {}
+                try { com.mfactor.openrfactor.SimControls.setRaceMode(racing); } catch (Throwable ignored) {}
+                h.postDelayed(r[0], 1000);
+            }
+        };
+        h.postDelayed(r[0], 1000);
     }
 
     private void addControls() {
