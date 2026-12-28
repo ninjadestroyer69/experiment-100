@@ -730,6 +730,7 @@ static float g_proj[16], g_mv[16];
 static int g_mf_refl_mode, g_mf_refl_ready;
 static unsigned g_mf_refl_tex;
 static float g_mf_refl_view[16], g_mf_refl_vp[16], g_mf_main_view[16], g_mf_refl_plane[4];
+static GfxSceneLight g_mf_dl;
 /* The viewer's speed (m/s), from how far the main view's eye moves: in the driving cameras it is the car's. */
 static float g_mf_speed;
 static void mf_speed_update(const float *v) {
@@ -1208,7 +1209,7 @@ struct GfxProg {
     GLint uWet; GLint uClip, uRefl, uReflM, uReflOn;
     GLint uStill; /* car splashes fade with speed */
     GLint uDim; /* rain darkening of the scenery */
-    GLint uMfUp, uMfAmb; int mf_amb; /* directional ambient: world up in eye space, strength */
+    GLint uDl, uDc, uDlLa, uDlW; int mf_dl; /* ~Directional Light */
     GLint uPuddle, uWmap, uWmap2, uWaterTable, uWaterAtlas;
     int cube_unit;
     GLint uBone;
@@ -2035,6 +2036,22 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
     if (k->tangents) sb_add(&vsw, "attribute vec3 aTan; attribute vec3 aBin;\n");
     sb_add(&vsw, "uniform mat4 uMVP; uniform mat4 uMV; uniform mat4 uModel;\n");
     sb_add(&vsw, "uniform vec3 vSun; uniform vec4 vAmb; uniform vec3 vDif; uniform vec4 vSpc;\n");
+    sb_add(&vsw, "uniform mediump vec4 uDl; uniform mediump vec3 uDc[6]; uniform mediump vec3 uDlLa; uniform mediump vec3 uDlW[3];\n");
+    sb_add(&vsw, "vec3 dl_lin(vec3 x) { return pow(max(x, vec3(0.0)), vec3(2.2)); }\n");
+    sb_add(&vsw, "vec3 dl_enc(vec3 x) { return pow(max(x, vec3(0.0)), vec3(1.0 / 2.2)); }\n");
+    sb_add(&vsw, "vec3 dl_sky(vec3 ne) {\n");
+    sb_add(&vsw, " vec3 n = vec3(dot(uDlW[0], ne), dot(uDlW[1], ne), dot(uDlW[2], ne));\n");
+    sb_add(&vsw, " float l = length(n); n = l > 0.00001 ? n / l : vec3(0.0, 1.0, 0.0);\n");
+    sb_add(&vsw, " vec3 q = n * n;\n");
+    sb_add(&vsw, " vec3 c = q.x * (n.x >= 0.0 ? uDc[0] : uDc[1]) + q.y * (n.y >= 0.0 ? uDc[2] : uDc[3]) + q.z * (n.z >= 0.0 ? uDc[4] : uDc[5]);\n");
+    sb_add(&vsw, " return dl_lin(uDlLa) * c;\n");
+    sb_add(&vsw, "}\n");
+    sb_add(&vsw, "vec4 dl_amb(vec4 amb, vec3 sky) { return vec4(mix(amb.rgb, dl_enc(sky) + max(amb.rgb - uDlLa, vec3(0.0)), uDl.x), amb.a); }\n");
+    sb_add(&vsw, "vec3 dl_dif(vec3 dif, vec3 sky, float c) {\n");
+    sb_add(&vsw, " float k = clamp(c, 0.0, 1.0);\n");
+    sb_add(&vsw, " vec3 d = (dl_enc(sky + dl_lin(dif) * uDl.yzw * k) - dl_enc(sky)) / max(k, 0.0001);\n");
+    sb_add(&vsw, " return mix(dif, d, uDl.x);\n");
+    sb_add(&vsw, "}\n");
     sb_add(&vsw, "uniform vec4 vFog; uniform float vFogM;\n");
     if (k->f.omni) {
         sb_add(&vsw, "uniform float vOn;\n");
@@ -2072,6 +2089,11 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
     sb_add(&vsw, " vWPos = (uModel * vec4(%s, 1.0)).xyz;\n", k->skin ? "sp" : "aPos");
     sb_add(&vsw, " vVPos = pe.xyz;\n");
     sb_add(&vsw, " gl_Position = uMVP * vec4(%s, 1.0);\n", k->skin ? "sp" : "aPos");
+    if (k->f.light == 1 && !k->skin) { /* ~Directional Light, per vertex */
+    sb_add(&vsw, " vec3 DLS = dl_sky(nr); vec4 DLAMB = dl_amb(vAmb, DLS); vec3 DLDIF = vDif;\n");
+    sb_add(&vsw, "#define vAmb DLAMB\n");
+    sb_add(&vsw, "#define vDif dl_dif(DLDIF, DLS, dot(nr, vSun))\n");
+    }
     body[0] = 0;
     shader_vertex_body(k, body, sizeof(body));
     sb_add(&vsw, "%s", body);
@@ -2098,7 +2120,22 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
     sb_add(&fsw, "uniform vec4 uClip; uniform sampler2D uRefl; uniform mat4 uReflM; uniform float uReflOn;\n");
     sb_add(&fsw, "uniform float uStill;\n");
     sb_add(&fsw, "uniform float uDim;\n");
-    sb_add(&fsw, "uniform vec3 uMfUp; uniform float uMfAmb;\n");
+    sb_add(&fsw, "uniform mediump vec4 uDl; uniform mediump vec3 uDc[6]; uniform mediump vec3 uDlLa; uniform mediump vec3 uDlW[3];\n");
+    sb_add(&fsw, "vec3 dl_lin(vec3 x) { return pow(max(x, vec3(0.0)), vec3(2.2)); }\n");
+    sb_add(&fsw, "vec3 dl_enc(vec3 x) { return pow(max(x, vec3(0.0)), vec3(1.0 / 2.2)); }\n");
+    sb_add(&fsw, "vec3 dl_sky(vec3 ne) {\n");
+    sb_add(&fsw, " vec3 n = vec3(dot(uDlW[0], ne), dot(uDlW[1], ne), dot(uDlW[2], ne));\n");
+    sb_add(&fsw, " float l = length(n); n = l > 0.00001 ? n / l : vec3(0.0, 1.0, 0.0);\n");
+    sb_add(&fsw, " vec3 q = n * n;\n");
+    sb_add(&fsw, " vec3 c = q.x * (n.x >= 0.0 ? uDc[0] : uDc[1]) + q.y * (n.y >= 0.0 ? uDc[2] : uDc[3]) + q.z * (n.z >= 0.0 ? uDc[4] : uDc[5]);\n");
+    sb_add(&fsw, " return dl_lin(uDlLa) * c;\n");
+    sb_add(&fsw, "}\n");
+    sb_add(&fsw, "vec4 dl_amb(vec4 amb, vec3 sky) { return vec4(mix(amb.rgb, dl_enc(sky) + max(amb.rgb - uDlLa, vec3(0.0)), uDl.x), amb.a); }\n");
+    sb_add(&fsw, "vec3 dl_dif(vec3 dif, vec3 sky, float c) {\n");
+    sb_add(&fsw, " float k = clamp(c, 0.0, 1.0);\n");
+    sb_add(&fsw, " vec3 d = (dl_enc(sky + dl_lin(dif) * uDl.yzw * k) - dl_enc(sky)) / max(k, 0.0001);\n");
+    sb_add(&fsw, " return mix(dif, d, uDl.x);\n");
+    sb_add(&fsw, "}\n");
     sb_add(&fsw, "uniform vec4 uPuddle; uniform vec4 uWmap; uniform vec4 uWmap2;\n");
     sb_add(&fsw, "uniform sampler2D uWaterTable; uniform sampler2D uWaterAtlas;\n");
     if (k->f.omni) {
@@ -2130,6 +2167,11 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
       int declares_N = (k->f.bump == 3) || (!k->f.bump && (lit2 || (k->f.cube && !k->f.vcube)));
       if (!declares_N) sb_add(&fsw, " float3 N = normalize(vN.xyz);\n");
       if (!(k->f.spec && lit2)) sb_add(&fsw, " float3 S = float3(0.0);\n float4 S4 = float4(0.0);\n"); }
+    if (k->f.light == 2) { /* ~Directional Light, per pixel */
+    sb_add(&fsw, " vec3 DLS = dl_sky(oN.xyz); vec4 DLAMB = dl_amb(fAmb, DLS); vec3 DLDIF = fDif;\n");
+    sb_add(&fsw, "#define fAmb DLAMB\n");
+    sb_add(&fsw, "#define fDif dl_dif(DLDIF, DLS, %s)\n", shader_pixel_nl(&k->f));
+    }
     body[0] = 0;
     shader_pixel_body(k, 0, body, sizeof(body));
     sb_add(&fsw, "%s", body);
@@ -2290,25 +2332,16 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
         sb_add(&fsw, " o.rgb = mix(o.rgb, float3(0.75, 0.79, 0.84), cyan * 0.65);\n");
     }
     if (!(k->f.light == 0 && k->f.combo[0] == 'k')) {
+        sb_add(&fsw, " vec3 mfPre = o.rgb;\n");
         /* Lift dark baked shadows and recover any failed/black textures (including traffic/start lights) across all tracks */
         sb_add(&fsw, " if (mfNoLift < 0.5) o.rgb = max(o.rgb, c.rgb * max(vCol.rgb, float3(0.85, 0.85, 0.85)));\n");
         /* rain: the lift above keeps scenery at full brightness, so darken it after */
         sb_add(&fsw, " if (mfNoLift < 0.5) o.rgb *= 1.0 - 0.38 * uDim;\n");
+        if ((k->f.light == 1 || k->f.light == 2) && !k->test) /* the lift would flatten the directional light again */
+            sb_add(&fsw, " if (mfNoLift < 0.5 && mfPre.r + mfPre.g + mfPre.b > 0.02) o.rgb = mix(o.rgb, mfPre * (1.0 - 0.38 * uDim), uDl.x);\n");
         #ifdef MF_RECOVER_BLACK_TEXELS
         sb_add(&fsw, " if (t0.r + t0.g + t0.b < 0.001 && (uTestOn == 0 || t0.a > 0.5)) o.rgb = max(o.rgb, float3(0.78, 0.80, 0.83) * max(vCol.rgb, float3(0.85, 0.85, 0.85)));\n");
         #endif
-    }
-    /* Directional ambient (after the PC's ~Directional Light, simplified): sky from above, ground bounce from
-       below, the sun by the angle of each face. Lit, non-cutout materials only; fades out in rain and at dusk. */
-    if ((k->f.light == 1 || k->f.light == 2) && !k->test) {
-        sb_add(&fsw, " if (uMfAmb > 0.001 && dot(oN.xyz, oN.xyz) > 0.0001) {\n");
-        sb_add(&fsw, "   vec3 an = normalize(oN.xyz);\n");
-        sb_add(&fsw, "   float au = dot(an, uMfUp) * 0.5 + 0.5;\n");
-        sb_add(&fsw, "   vec3 al = mix(vec3(0.44, 0.42, 0.40), vec3(0.66, 0.70, 0.78), au);\n");
-        sb_add(&fsw, "   al += vec3(0.48, 0.44, 0.36) * max(dot(an, fSun), 0.0);\n");
-        sb_add(&fsw, "   float ak = uMfAmb * smoothstep(0.0, 0.10, dot(fSun, uMfUp)) * clamp(oN.w, 0.0, 1.0);\n");
-        sb_add(&fsw, "   o.rgb = clamp(o.rgb * mix(vec3(1.0), al, ak), 0.0, 1.0);\n");
-        sb_add(&fsw, " }\n");
     }
     sb_add(&fsw, " if (uTestOn > 0 && t0.a < fRef) discard;\n");
     sb_add(&fsw, " gl_FragColor = o;\n}\n");
@@ -2366,9 +2399,11 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
     p->uClip = glGetUniformLocation(prog, "uClip");
     p->uStill = glGetUniformLocation(prog, "uStill");
     p->uDim = glGetUniformLocation(prog, "uDim");
-    p->uMfUp = glGetUniformLocation(prog, "uMfUp");
-    p->uMfAmb = glGetUniformLocation(prog, "uMfAmb");
-    p->mf_amb = p->uMfUp >= 0 && p->uMfAmb >= 0;
+    p->uDl = glGetUniformLocation(prog, "uDl");
+    p->uDc = glGetUniformLocation(prog, "uDc[0]");
+    p->uDlLa = glGetUniformLocation(prog, "uDlLa");
+    p->uDlW = glGetUniformLocation(prog, "uDlW[0]");
+    p->mf_dl = p->uDl >= 0;
     p->uRefl = glGetUniformLocation(prog, "uRefl");
     p->uReflM = glGetUniformLocation(prog, "uReflM");
     p->uReflOn = glGetUniformLocation(prog, "uReflOn");
@@ -2485,12 +2520,18 @@ static void prog_set_uniforms(GfxProg *p) {
         if (g_blend_on && (g_blend_dst == 2 || g_blend_src == 2)) dim = 0.0f; /* lamps and glows stay */
         glUniform1f(p->uDim, dim > 1.0f ? 1.0f : dim < 0.0f ? 0.0f : dim);
     }
-    if (p->mf_amb) { /* directional ambient: main and reflection views; off in rain and on additive passes */
+    if (p->mf_dl) { /* ~Directional Light: sky.c's sun factor and six-direction sky cube */
         const float *v = g_mf_refl_mode == 1 ? g_mf_refl_view : g_mf_main_view;
-        float k = 1.0f - g_wet[0] * 3.0f;
-        if (g_mf_refl_mode == 0 || k < 0.0f || (g_blend_on && (g_blend_dst == 2 || g_blend_src == 2))) k = 0.0f;
-        glUniform3f(p->uMfUp, v[4], v[5], v[6]);
-        glUniform1f(p->uMfAmb, k);
+        float dl[4], dc[18], w[9];
+        int i, j;
+        dl[0] = (g_mf_refl_mode == 0 || (g_blend_on && (g_blend_dst == 2 || g_blend_src == 2))) ? 0.0f : g_mf_dl.on;
+        for (i = 0; i < 3; i++) dl[1 + i] = g_mf_dl.sun[i];
+        for (i = 0; i < 6; i++) for (j = 0; j < 3; j++) dc[i * 3 + j] = g_mf_dl.cube[i][j];
+        for (i = 0; i < 3; i++) for (j = 0; j < 3; j++) w[i * 3 + j] = v[i * 4 + j];
+        glUniform4fv(p->uDl, 1, dl);
+        if (p->uDc >= 0) glUniform3fv(p->uDc, 6, dc);
+        if (p->uDlLa >= 0) glUniform3fv(p->uDlLa, 1, g_mat.la);
+        if (p->uDlW >= 0) glUniform3fv(p->uDlW, 3, w);
     }
     if (p->uStill >= 0) { /* full below 3 m/s, none above 20 m/s */
         float st = 1.0f - (g_mf_speed - 3.0f) / 17.0f;
@@ -2785,6 +2826,7 @@ static void gles_sun_shadow_set(const GfxSunShadow *s) {
     }
 }
 static void gles_scene_light_set(const GfxSceneLight *l) { (void)l; }
+void mf_scene_light(const GfxSceneLight *l) { if (l) g_mf_dl = *l; }
 static int gles_car_cover_make(int k, int side) { (void)k;(void)side; return 0; /* no cover maps */ }
 static void gles_car_cover_begin(int k, const float proj[16]) { (void)k;(void)proj; }
 static void gles_car_cover_end(void) {}
