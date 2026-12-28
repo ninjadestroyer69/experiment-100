@@ -45,6 +45,8 @@ final class SimControls {
     private Control resizing_control = null;
     private float button_size = 1.0f;
     private View menuBtn;
+    private View sizePlusBtn;
+    private View sizeMinusBtn;
     private static SimControls sInstance;
 
     private SimControls(Activity a, Input i) {
@@ -68,6 +70,8 @@ final class SimControls {
         int v = racing ? View.VISIBLE : View.GONE;
         if (sInstance.container.getVisibility() != v) sInstance.container.setVisibility(v);
         if (sInstance.menuBtn != null) sInstance.menuBtn.setVisibility(View.VISIBLE);
+        if (sInstance.sizePlusBtn != null) sInstance.sizePlusBtn.setVisibility((racing && sInstance.edit) ? View.VISIBLE : View.GONE);
+        if (sInstance.sizeMinusBtn != null) sInstance.sizeMinusBtn.setVisibility((racing && sInstance.edit) ? View.VISIBLE : View.GONE);
     }
 
     private float dp(float v) {
@@ -92,12 +96,19 @@ final class SimControls {
         place(new Btn("\u25b6", SC_RIGHT, WHITE, null), "right", 48, 40, 0.63f, 0.14f);
 
         place(new Btn("MENU", 0, WHITE, in::menu), "menu", 64, 36, 0.01f, 0.22f);
-        place(new Btn("SHOT", 0, WHITE, this::shot), "shot", 64, 36, 0.01f, 0.30f);
+        final Btn sizePlus = new Btn("SIZE+", 0, ORANGE, () -> { button_size = Math.min(3.0f, button_size + BUTTON_SIZE_STEP); applyButtonSize(); toast("Button size: " + String.format("%.1f", button_size)); });
+        final Btn sizeMinus = new Btn("SIZE-", 0, ORANGE, () -> { button_size = Math.max(0.5f, button_size - BUTTON_SIZE_STEP); applyButtonSize(); toast("Button size: " + String.format("%.1f", button_size)); });
+        sizePlusBtn = sizePlus;
+        sizeMinusBtn = sizeMinus;
+        place(sizePlus, "size_plus", 56, 36, 0.01f, 0.50f);
+        place(sizeMinus, "size_minus", 56, 36, 0.01f, 0.58f);
+        sizePlus.setVisibility(View.GONE);
+        sizeMinus.setVisibility(View.GONE);
         place(new Btn("EDIT", 0, ORANGE, () -> {
-    place(new Btn("SIZE+", 0, ORANGE, () -> { button_size = Math.min(3.0f, button_size + BUTTON_SIZE_STEP); toast("Button size: " + String.format("%.1f", button_size)); }), "size_plus", 48, 36, 0.01f, 0.50f);
-    place(new Btn("SIZE-", 0, ORANGE, () -> { button_size = Math.max(0.5f, button_size - BUTTON_SIZE_STEP); toast("Button size: " + String.format("%.1f", button_size)); }), "size_minus", 48, 36, 0.01f, 0.58f);
             edit = !edit;
-            toast(edit ? "Drag the controls, then tap EDIT again" : "Layout saved");
+            sizePlus.setVisibility(edit ? View.VISIBLE : View.GONE);
+            sizeMinus.setVisibility(edit ? View.VISIBLE : View.GONE);
+            toast(edit ? "Drag controls. Tap EDIT to save" : "Layout saved");
         }), "edit", 64, 36, 0.01f, 0.38f);
         place(new Btn("STEER", 0, WHITE, () -> {
             boolean slider = !prefs.getBoolean("slider", false);
@@ -109,13 +120,30 @@ final class SimControls {
 
     private void place(final Control c, String name, int w, int h, float fx, float fy) {
         c.name = name;
+        c.baseW = w;
+        c.baseH = h;
         FrameLayout target = "menu".equals(name) ? root : container;
-        target.addView(c, new FrameLayout.LayoutParams((int) dp(w), (int) dp(h)));
+        target.addView(c, new FrameLayout.LayoutParams((int) dp(w * ("menu".equals(name) ? 1.0f : button_size)), (int) dp(h * ("menu".equals(name) ? 1.0f : button_size))));
         c.fx = prefs.getFloat(name + "_x", fx);
         c.fy = prefs.getFloat(name + "_y", fy);
         target.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> c.reposition());
         c.post(c::reposition);
         if ("menu".equals(name)) menuBtn = c;
+    }
+
+    private void applyButtonSize() {
+        for (int k = 0; k < container.getChildCount(); k++) {
+            View v = container.getChildAt(k);
+            if (v instanceof Control) {
+                Control c = (Control)v;
+                if ("menu".equals(c.name)) continue;
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams)c.getLayoutParams();
+                lp.width = (int)dp(c.baseW * button_size);
+                lp.height = (int)dp(c.baseH * button_size);
+                c.setLayoutParams(lp);
+                c.post(c::reposition);
+            }
+        }
     }
 
     private void shot() {
@@ -137,6 +165,7 @@ final class SimControls {
     private abstract class Control extends View {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         String name;
+        int baseW, baseH;
         float fx, fy;
         private float grabX, grabY;
 
