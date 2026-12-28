@@ -37,8 +37,8 @@ int pc_window_windowed(void) { return 0; }
 int pc_quit_requested(void) { return 0; }
 #ifndef RF_ANDROID_VULKAN
 void pc_gfx_test_lost(int surface) { (void)surface; }
+void pc_gfx_test_addr(unsigned long long addr) { (void)addr; }
+void pc_gfx_test_record(int workers) { (void)workers; }
 #endif
 int pc_capture_take(char *name, size_t cap) { (void)name; (void)cap; return 0; }
 const char *pc_exe_dir(void) { return "."; }
-void pc_gfx_test_addr(unsigned long long addr) { (void)addr; }
-void pc_gfx_test_record(int workers) { (void)workers; }
