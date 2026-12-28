@@ -58,7 +58,8 @@ function(rfv_ffmpeg)
   endif()
 
   # configure, once for a given version and option list (configure.stamp keeps their hash).
-  string(SHA256 _key "${RFV_FFMPEG_VERSION};${F_CONFIGURE};${RFV_FFMPEG_OPTIONS}")
+  # "pic=1": FFmpeg objects must be PIC for linking into shared libraries (Android .so).
+  string(SHA256 _key "${RFV_FFMPEG_VERSION};${F_CONFIGURE};${RFV_FFMPEG_OPTIONS};pic=1")
   set(_stamp "${bld}/configure.stamp")
   set(_old "")
   if(EXISTS "${_stamp}")
@@ -162,7 +163,7 @@ function(rfv_ffmpeg)
       list(APPEND _copts "${f}")
     endif()
   endforeach()
-  list(APPEND _copts -w)
+  list(APPEND _copts -w -fPIC)
   # GCC 14 and later make errors of faults FFmpeg 7.1 still has (an enum's address passed for an int's, opt.c): back
   # to warnings, silenced with the others. The enums are int-sized on both machines (the Vita: -fno-short-enums).
   if(CMAKE_C_COMPILER_ID STREQUAL "GNU" AND NOT CMAKE_C_COMPILER_VERSION VERSION_LESS 14)
@@ -194,9 +195,10 @@ function(rfv_ffmpeg)
       message(FATAL_ERROR "ffmpeg_objs.py gave no source for lib${lib}")
     endif()
     add_library(rfv_${lib} STATIC ${_srcs})
+    set_target_properties(rfv_${lib} PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_include_directories(rfv_${lib} PRIVATE ${_incs})
     target_compile_definitions(rfv_${lib} PRIVATE HAVE_AV_CONFIG_H BUILDING_${lib} ${_defs})
-    target_compile_options(rfv_${lib} PRIVATE "$<$<COMPILE_LANGUAGE:C>:${_copts}>" "$<$<COMPILE_LANGUAGE:ASM>:${_asflags}>")
+    target_compile_options(rfv_${lib} PRIVATE "$<$<COMPILE_LANGUAGE:C>:${_copts}>" "$<$<COMPILE_LANGUAGE:ASM>:${_asflags};-fPIC>")
     # The system's libraries configure found it needs (EXTRALIBS-<library>: Windows' bcrypt and user32, the maths).
     separate_arguments(_libs UNIX_COMMAND "${_v_LIBS${lib}}")
     foreach(l ${_libs})
