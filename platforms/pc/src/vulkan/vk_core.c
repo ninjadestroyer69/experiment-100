@@ -13,9 +13,11 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <vulkan/vulkan_win32.h>
+#endif
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -23,7 +25,9 @@
 #include <string.h>
 
 /* VK_EXT_full_screen_exclusive (vulkan_win32.h), loaded when the device has it. */
+#ifdef _WIN32
 static PFN_vkAcquireFullScreenExclusiveModeEXT vk_acquire_fse;
+#endif
 /* VK_EXT_device_fault and VK_EXT_external_memory_host, loaded when the device has them. */
 static PFN_vkGetDeviceFaultInfoEXT vk_fault_info;
 static PFN_vkSetDebugUtilsObjectNameEXT vk_set_name;
@@ -733,8 +737,12 @@ static int make_device(void) {
     /* The exclusive full screen of the options (ExclusiveFullscreen, UseConfigVideoMode with WindowedMode=0) asked of
        the driver itself, as Direct3D 9's exclusive mode of the game: the swapchain application-controlled, the mode
        acquired at each swapchain and again after Alt-Tab (spec_finitions_pc 3). */
+#ifdef _WIN32
     if (VC.fse && device_has(VC.gpu, VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME)) ext[next++] = VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME;
     else VC.fse = 0;
+#else
+    VC.fse = 0;
+#endif
     /* What the driver says of a loss (log.txt), when it can say it. */
     memset(&want_fault, 0, sizeof(want_fault));
     want_fault.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT;
@@ -829,10 +837,14 @@ static int make_device(void) {
 #define LOAD(f) f = (PFN_##f)vkGetDeviceProcAddr(VC.device, #f);
     VK_DEVICE(LOAD)
 #undef LOAD
+#ifdef _WIN32
     if (VC.fse) {
         vk_acquire_fse = (PFN_vkAcquireFullScreenExclusiveModeEXT)vkGetDeviceProcAddr(VC.device, "vkAcquireFullScreenExclusiveModeEXT");
         if (!vk_acquire_fse) VC.fse = 0;
     }
+#else
+    VC.fse = 0;
+#endif
     vk_fault_info = VC.fault ? (PFN_vkGetDeviceFaultInfoEXT)vkGetDeviceProcAddr(VC.device, "vkGetDeviceFaultInfoEXT") : 0;
     if (!vk_fault_info) VC.fault = 0;
     vk_host_pointer_properties =
@@ -879,6 +891,7 @@ static void drop_swapchain_semaphores(void) {
    it otherwise); lost (Alt-Tab, VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT at an acquisition or a presentation), it is
    asked again at the next frame with the focus, as Direct3D 9's device of the game comes back with its window. */
 void vk_core_fse_acquire(void) {
+#ifdef _WIN32
     static int logged;
     VkResult r;
     if (!VC.fse_app || VC.fse_held || !VC.swapchain || !(SDL_GetWindowFlags(VC.window) & SDL_WINDOW_INPUT_FOCUS)) return;
@@ -888,6 +901,9 @@ void vk_core_fse_acquire(void) {
         logged++;
         pc_log("vulkan: VK_EXT_full_screen_exclusive: %s (%s)", VC.fse_held ? "the exclusive mode taken" : "the exclusive mode refused", vk_result_name(r));
     }
+#else
+    (void)VC;
+#endif
 }
 
 void vk_core_fse_lost(void) {
@@ -972,6 +988,7 @@ static int make_swapchain(void) {
     ci.oldSwapchain = old;
     /* The exclusive full screen (VC.fse): while the window is in full screen, the swapchain's exclusive mode is the
        program's to take (application-controlled) on the window's monitor; a window keeps the driver's default. */
+#ifdef _WIN32
     VC.fse_app = VC.fse && (SDL_GetWindowFlags(VC.window) & SDL_WINDOW_FULLSCREEN);
     VC.fse_held = 0;
     {
@@ -990,6 +1007,11 @@ static int make_swapchain(void) {
         }
         r = vkCreateSwapchainKHR(VC.device, &ci, 0, &VC.swapchain);
     }
+#else
+    VC.fse_app = 0;
+    VC.fse_held = 0;
+    r = vkCreateSwapchainKHR(VC.device, &ci, 0, &VC.swapchain);
+#endif
     if (old) vkDestroySwapchainKHR(VC.device, old, 0);
     if (r != VK_SUCCESS) {
         VC.swapchain = 0;
@@ -1094,7 +1116,9 @@ static void device_part_drop(void) {
     VC.device = 0;
     VC.queue = 0;
     VC.fse_app = VC.fse_held = 0;
+#ifdef _WIN32
     vk_acquire_fse = 0;
+#endif
     vk_fault_info = 0;
     vk_host_pointer_properties = 0;
     vk_cmd_checkpoint = 0;

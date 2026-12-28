@@ -11,9 +11,14 @@
  */
 #include "vk_int.h"
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <psapi.h>
+#else
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -213,10 +218,15 @@ static VkPage *page_new(int pool, uint32_t type, VkDeviceSize size) {
     p->pool = pool;
     p->size = size;
     if (pool == VK_POOL_HOST_BUF && VC.host_import) {
-        /* The program's own memory, at an address that stays (VirtualAlloc: 64 KiB aligned, the import's alignment
+        /* The program's own memory, at an address that stays (VirtualAlloc/mmap: 64 KiB aligned, the import's alignment
            at most that); imported now, or once the device is made again when it is lost. */
         p->size = (size + (64u << 10) - 1) & ~(VkDeviceSize)((64u << 10) - 1);
+#ifdef _WIN32
         p->host = VirtualAlloc(0, (SIZE_T)p->size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+#else
+        p->host = mmap(0, (size_t)p->size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (p->host == MAP_FAILED) p->host = 0;
+#endif
         if (!p->host) {
             pc_log("vulkan: no memory for a page of %u MiB of CPU-written blocks", (unsigned)(p->size >> 20));
             free(p);
@@ -224,7 +234,11 @@ static VkPage *page_new(int pool, uint32_t type, VkDeviceSize size) {
         }
         p->map = p->host;
         if (vk_live() && !host_page_bind(p)) {
+#ifdef _WIN32
             VirtualFree(p->host, 0, MEM_RELEASE);
+#else
+            munmap(p->host, (size_t)p->size);
+#endif
             free(p);
             return 0;
         }
@@ -341,11 +355,15 @@ void vk_mem_free_now(VkAlloc *a) {
 /* The process's private memory (Windows) and what it uses of the GPU's device-local heaps (VK_EXT_memory_budget, 0
    without it): the figures a loss of the device must leave as they were. */
 void vk_mem_process(uint64_t *private_bytes, uint64_t *gpu_used) {
-    PROCESS_MEMORY_COUNTERS_EX pm;
     *private_bytes = *gpu_used = 0;
-    memset(&pm, 0, sizeof(pm));
-    pm.cb = sizeof(pm);
-    if (K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&pm, sizeof(pm))) *private_bytes = pm.PrivateUsage;
+#ifdef _WIN32
+    {
+        PROCESS_MEMORY_COUNTERS_EX pm;
+        memset(&pm, 0, sizeof(pm));
+        pm.cb = sizeof(pm);
+        if (K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&pm, sizeof(pm))) *private_bytes = pm.PrivateUsage;
+    }
+#endif
     if (VC.has_budget && VC.gpu && vkGetPhysicalDeviceMemoryProperties2) {
         VkPhysicalDeviceMemoryBudgetPropertiesEXT b;
         VkPhysicalDeviceMemoryProperties2 p;
@@ -825,7 +843,13 @@ void vk_mem_shutdown(void) {
     for (i = 0; i < g_npages; i++) {
         VkPage *p = g_pages[i];
         page_unbind(p);
-        if (p->host) VirtualFree(p->host, 0, MEM_RELEASE);
+        if (p->host) {
+#ifdef _WIN32
+            VirtualFree(p->host, 0, MEM_RELEASE);
+#else
+            munmap(p->host, (size_t)p->size);
+#endif
+        }
         free(p->free);
         free(p);
     }

@@ -33,8 +33,10 @@
 
 #include <glslang/Include/glslang_c_interface.h>
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#endif
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -147,27 +149,36 @@ static void resources(void) {
 }
 
 static int glslang_load(void) {
-    char path[1024];
-    wchar_t *w;
-    HMODULE m;
     if (g_glslang >= 0) return g_glslang;
     g_glslang = 0;
-    snprintf(path, sizeof(path), "%s/glslang.dll", pc_exe_dir());
-    w = pc_wide(path);
-    m = w ? LoadLibraryW(w) : 0;
-    free(w);
-    if (!m) {
-        pc_log("vulkan: glslang.dll not found beside rfpc.exe: programs cannot be compiled (only those in run/cache/spirv)");
-        return 0;
-    }
+#ifdef _WIN32
+    {
+        char path[1024];
+        wchar_t *w;
+        HMODULE m;
+        snprintf(path, sizeof(path), "%s/glslang.dll", pc_exe_dir());
+        w = pc_wide(path);
+        m = w ? LoadLibraryW(w) : 0;
+        free(w);
+        if (!m) {
+            pc_log("vulkan: glslang.dll not found beside rfpc.exe: programs cannot be compiled (only those in run/cache/spirv)");
+            return 0;
+        }
 #define GL_LOAD(f)                                                   \
     p_##f = (__typeof__(&f))(void (*)(void))GetProcAddress(m, #f); \
     if (!p_##f) {                                                    \
         pc_log("vulkan: glslang.dll lacks %s", #f);                 \
         return 0;                                                    \
     }
-    GLSLANG_FUNCS(GL_LOAD)
+        GLSLANG_FUNCS(GL_LOAD)
 #undef GL_LOAD
+    }
+#else
+    /* Android/other: runtime DLL loading is Windows-only. Milestone 4 will provide
+       a linked glslang or preseeded SPIR-V cache strategy for Android Vulkan. */
+    pc_log("vulkan: no glslang runtime loader on this platform (programs need prebuilt SPIR-V cache or linked glslang)");
+    return 0;
+#endif
     p_glslang_initialize_process();
     {
         glslang_version_t v;
