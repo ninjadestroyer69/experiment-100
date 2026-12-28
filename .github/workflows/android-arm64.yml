@@ -8,6 +8,8 @@ on:
       - 'platforms/android/**'
       - 'platforms/android-ndk/**'
       - 'platforms/android-lib/**'
+      - 'platforms/pc/src/gfx/**'
+      - 'platforms/pc/src/vulkan/**'
       - 'cmake/**'
       - 'game/**'
       - 'scripts/android/**'

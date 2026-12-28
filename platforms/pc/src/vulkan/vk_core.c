@@ -163,10 +163,16 @@ enum { ADDR_RING = 1 << 16 };
 static AddrEvent *g_addr;
 static uint64_t g_addr_n; /* events so far (atomic) */
 
-static void addr_record(const VkDeviceAddressBindingCallbackDataEXT *b, const VkDebugUtilsMessengerCallbackDataEXT *data) {
+static void addr_record(const VkDebugUtilsMessengerCallbackDataEXT *data) {
+#ifdef VK_EXT_device_address_binding_report
+    const VkBaseOutStructure *s = data ? (const VkBaseOutStructure *)data->pNext : 0;
     uint64_t k;
     AddrEvent *e;
+    const VkDeviceAddressBindingCallbackDataEXT *b = 0;
     if (!g_addr) return;
+    while (s && s->sType != VK_STRUCTURE_TYPE_DEVICE_ADDRESS_BINDING_CALLBACK_DATA_EXT) s = s->pNext;
+    b = (const VkDeviceAddressBindingCallbackDataEXT *)s;
+    if (!b) return;
     k = __atomic_fetch_add(&g_addr_n, 1, __ATOMIC_ACQ_REL);
     e = &g_addr[k % ADDR_RING];
     __atomic_store_n(&e->ok, 0, __ATOMIC_RELEASE);
@@ -178,6 +184,9 @@ static void addr_record(const VkDeviceAddressBindingCallbackDataEXT *b, const Vk
     e->handle = data && data->objectCount ? data->pObjects[0].objectHandle : 0;
     snprintf(e->name, sizeof(e->name), "%s", data && data->objectCount && data->pObjects[0].pObjectName ? data->pObjects[0].pObjectName : "");
     __atomic_store_n(&e->ok, 1, __ATOMIC_RELEASE);
+#else
+    (void)data;
+#endif
 }
 
 static const char *object_kind(int32_t type) {
@@ -384,12 +393,14 @@ void vk_core_addr_list(void) {
 static VKAPI_ATTR VkBool32 VKAPI_CALL on_message(VkDebugUtilsMessageSeverityFlagBitsEXT severity, VkDebugUtilsMessageTypeFlagsEXT types,
                                                  const VkDebugUtilsMessengerCallbackDataEXT *data, void *user) {
     (void)user;
+#ifdef VK_EXT_device_address_binding_report
     if (types & VK_DEBUG_UTILS_MESSAGE_TYPE_DEVICE_ADDRESS_BINDING_BIT_EXT) {
-        const VkBaseInStructure *s = data ? (const VkBaseInStructure *)data->pNext : 0;
-        while (s && s->sType != VK_STRUCTURE_TYPE_DEVICE_ADDRESS_BINDING_CALLBACK_DATA_EXT) s = s->pNext;
-        if (s) addr_record((const VkDeviceAddressBindingCallbackDataEXT *)s, data);
+        addr_record(data);
         return VK_FALSE;
     }
+#else
+    (void)types;
+#endif
     /* (the information and verbose messages the address report asks for: not the program's) */
     if (!(severity & (VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT))) return VK_FALSE;
     if (!(types & (VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT))) {
@@ -526,6 +537,7 @@ static int make_instance(int validation) {
     if (validation && vkCreateDebugUtilsMessengerEXT) vkCreateDebugUtilsMessengerEXT(VC.instance, &dm, 0, &VC.messenger);
     /* the address reports' messenger, made after the layer's (which would say what it refuses of it), for their type
        alone and every severity (the reports come as information) */
+#ifdef VK_EXT_device_address_binding_report
     if (VC.messenger_for_report && vkCreateDebugUtilsMessengerEXT) {
         VkDebugUtilsMessengerCreateInfoEXT da = dm;
         da.pNext = 0;
@@ -536,6 +548,10 @@ static int make_instance(int validation) {
     }
     if (!VC.messenger_addr) VC.messenger_for_report = 0;
     vk_set_name = VC.messenger_for_report ? (PFN_vkSetDebugUtilsObjectNameEXT)vkGetInstanceProcAddr(VC.instance, "vkSetDebugUtilsObjectNameEXT") : 0;
+#else
+    VC.messenger_for_report = 0;
+    vk_set_name = 0;
+#endif
     if (validation)
         pc_log("vulkan: Khronos validation layer on%s", !sync_validation ? "" : validation >= 2 ? ", with the GPU-assisted checks" : ", with the synchronisation checks");
     VC.validation = validation;
@@ -667,14 +683,18 @@ static int make_device(void) {
     VkPhysicalDeviceFaultFeaturesEXT have_fault, want_fault;
 #endif
     VkPhysicalDeviceRobustness2FeaturesEXT have_r2, want_r2;
+#ifdef VK_EXT_device_address_binding_report
     VkPhysicalDeviceAddressBindingReportFeaturesEXT have_ab, want_ab;
+#endif
     int robust = pc_setting_int("Robustness", 0) & 7, has_r2 = 0;
     VkResult r;
     VC.fault = VC.host_import = VC.checkpoints = VC.robust = VC.addr_report = 0;
+#ifdef VK_EXT_device_address_binding_report
     memset(&have_ab, 0, sizeof(have_ab));
     have_ab.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ADDRESS_BINDING_REPORT_FEATURES_EXT;
     memset(&want_ab, 0, sizeof(want_ab));
     want_ab.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ADDRESS_BINDING_REPORT_FEATURES_EXT;
+#endif
     memset(&have_r2, 0, sizeof(have_r2));
     have_r2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT;
     VC.host_align = 0;
@@ -704,10 +724,12 @@ static int make_device(void) {
     if (has_r2) have13.pNext = &have_r2;
 #endif
     /* (the address report's feature, asked first in the chain) */
+#ifdef VK_EXT_device_address_binding_report
     if (VC.messenger_for_report && device_has(VC.gpu, VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME)) {
         have_ab.pNext = have.pNext;
         have.pNext = &have_ab;
     }
+#endif
     vkGetPhysicalDeviceFeatures2(VC.gpu, &have);
     if (!have.features.textureCompressionBC || !have.features.samplerAnisotropy || !have12.bufferDeviceAddress ||
         !have12.descriptorIndexing || !have12.runtimeDescriptorArray || !have12.descriptorBindingPartiallyBound ||
@@ -796,15 +818,15 @@ static int make_device(void) {
     }
     /* With Checkpoints too: the driver reports each range of GPU addresses it binds and lets go of (the messenger's
        address journal, vk_core_addr_report), so that a fault's address names what held it. */
+    #ifdef VK_EXT_DEVICE_ADDRESS_BINDING_REPORT
     if (VC.messenger_for_report && have_ab.reportAddressBinding) {
         ext[next++] = VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME;
         want_ab.reportAddressBinding = VK_TRUE;
         want_ab.pNext = want.pNext;
         want.pNext = &want_ab;
         VC.addr_report = 1;
-        if (!g_addr) g_addr = calloc(ADDR_RING, sizeof(AddrEvent));
-        if (!g_addr) VC.addr_report = 0;
     }
+#endif
     /* The diagnostic option Robustness (rfpc.ini, 0: off, as the game's Direct3D 9 never asked for it; docs/PORTING_PC.md
        "The losses of 25 November in the evening, and the crash at the next load"): the GPU bounds the accesses it
        covers, so that a loss gone with it names the kind of access (buffers 1: vertices, indices; images 2: a texel
