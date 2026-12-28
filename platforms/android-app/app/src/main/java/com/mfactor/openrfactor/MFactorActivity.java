@@ -127,11 +127,14 @@ public class MFactorActivity extends SDLActivity {
         if (saved != null && validateGameRoot(saved).isValid()) {
             /* Usable folder remembered: straight to the game menu, no prompt. */
             writeGameRootForNative(saved);
+            applyRenderScalePrefSilent();
             Log.i(TAG, "Restored game root: " + saved);
         } else if (saved != null) {
             Log.w(TAG, "Saved game root is no longer usable: " + saved);
+            applyRenderScalePrefSilent();
             getWindow().getDecorView().post(() -> showPickerPage("The selected folder is not accessible any more."));
         } else {
+            applyRenderScalePrefSilent();
             getWindow().getDecorView().post(() -> showPickerPage(null));
         }
 
@@ -385,9 +388,10 @@ public class MFactorActivity extends SDLActivity {
     private void showPickerPage(String note) {
         String cur = loadSavedRoot();
         showPage("MFactor",
-                (note != null ? note + " " : "") + "Select your original rFactor installation folder.",
+                (note != null ? note + " " : "") + "Select your original rFactor installation folder.\n" + graphicsLine(),
                 cur != null ? cur : "default: " + DEFAULT_ROOT,
                 null,
+                new Row(resolutionLabel(), this::cycleRenderScale, 0xFFFFFFFF),
                 new Row("Select Game Data Folder", this::requestGameDataFolder, 0xFFFFFFFF),
                 new Row("Use Download/rFactor", () -> {
                     Validation v = validateGameRoot(DEFAULT_ROOT);
@@ -424,7 +428,7 @@ public class MFactorActivity extends SDLActivity {
         int rs = getRenderScalePref();
         int w = Math.max(320, (dm.widthPixels * rs) / 100);
         int h = Math.max(240, (dm.heightPixels * rs) / 100);
-        return "Resolution: " + w + "x" + h + " (" + rs + "%)";
+        return "Render Scale: " + rs + "% (" + w + "x" + h + ")";
     }
 
     private String graphicsLine() {
@@ -452,6 +456,17 @@ public class MFactorActivity extends SDLActivity {
         String cur = loadSavedRoot();
         if (cur != null) showReadyPage(cur, pendingRestart);
         else showManagePage();
+    }
+
+    private void applyRenderScalePrefSilent() {
+        try {
+            int pct = getRenderScalePref();
+            java.io.File dir = new java.io.File(getFilesDir(), ".openrfactor");
+            dir.mkdirs();
+            java.io.FileOutputStream fos2 = new java.io.FileOutputStream(new java.io.File(dir, "render_scale.txt"));
+            fos2.write(String.valueOf(pct).getBytes("UTF-8"));
+            fos2.close();
+        } catch (Exception ignored) {}
     }
 
     private void applyRenderScaleToIni(int pct) {
