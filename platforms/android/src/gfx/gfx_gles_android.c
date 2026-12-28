@@ -2046,8 +2046,9 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
     sb_add(&vsw, " vec3 c = q.x * (n.x >= 0.0 ? uDc[0] : uDc[1]) + q.y * (n.y >= 0.0 ? uDc[2] : uDc[3]) + q.z * (n.z >= 0.0 ? uDc[4] : uDc[5]);\n");
     sb_add(&vsw, " return dl_lin(uDlLa) * c;\n");
     sb_add(&vsw, "}\n");
-    sb_add(&vsw, "vec4 dl_amb(vec4 amb, vec3 sky) { return vec4(mix(amb.rgb, dl_enc(sky) + max(amb.rgb - uDlLa, vec3(0.0)), uDl.x), amb.a); }\n");
+    sb_add(&vsw, "vec4 dl_amb(vec4 amb, vec3 sky) { if (uDl.x <= 0.001) return amb; return vec4(mix(amb.rgb, dl_enc(sky) + max(amb.rgb - uDlLa, vec3(0.0)), uDl.x), amb.a); }\n");
     sb_add(&vsw, "vec3 dl_dif(vec3 dif, vec3 sky, float c) {\n");
+    sb_add(&vsw, " if (uDl.x <= 0.001) return dif;\n");
     sb_add(&vsw, " float k = clamp(c, 0.0, 1.0);\n");
     sb_add(&vsw, " vec3 d = (dl_enc(sky + dl_lin(dif) * uDl.yzw * k) - dl_enc(sky)) / max(k, 0.0001);\n");
     sb_add(&vsw, " return mix(dif, d, uDl.x);\n");
@@ -2130,8 +2131,9 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
     sb_add(&fsw, " vec3 c = q.x * (n.x >= 0.0 ? uDc[0] : uDc[1]) + q.y * (n.y >= 0.0 ? uDc[2] : uDc[3]) + q.z * (n.z >= 0.0 ? uDc[4] : uDc[5]);\n");
     sb_add(&fsw, " return dl_lin(uDlLa) * c;\n");
     sb_add(&fsw, "}\n");
-    sb_add(&fsw, "vec4 dl_amb(vec4 amb, vec3 sky) { return vec4(mix(amb.rgb, dl_enc(sky) + max(amb.rgb - uDlLa, vec3(0.0)), uDl.x), amb.a); }\n");
+    sb_add(&fsw, "vec4 dl_amb(vec4 amb, vec3 sky) { if (uDl.x <= 0.001) return amb; return vec4(mix(amb.rgb, dl_enc(sky) + max(amb.rgb - uDlLa, vec3(0.0)), uDl.x), amb.a); }\n");
     sb_add(&fsw, "vec3 dl_dif(vec3 dif, vec3 sky, float c) {\n");
+    sb_add(&fsw, " if (uDl.x <= 0.001) return dif;\n");
     sb_add(&fsw, " float k = clamp(c, 0.0, 1.0);\n");
     sb_add(&fsw, " vec3 d = (dl_enc(sky + dl_lin(dif) * uDl.yzw * k) - dl_enc(sky)) / max(k, 0.0001);\n");
     sb_add(&fsw, " return mix(dif, d, uDl.x);\n");
