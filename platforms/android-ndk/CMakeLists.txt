@@ -77,6 +77,7 @@ rfv_ffmpeg(
     --strip=${_rfv_ndk_bin}/llvm-strip
     --pkg-config=false
     --enable-pic
+    --disable-asm
     --extra-cflags=-fPIC
     --extra-ldflags=-fPIC)
 
