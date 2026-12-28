@@ -723,6 +723,22 @@ public class MFactorActivity extends SDLActivity {
         root.addView(fpsLabel, lp);
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        try { setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE); } catch (Throwable ignored) {}
+        immersiveFullscreen();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            try { setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE); } catch (Throwable ignored) {}
+            immersiveFullscreen();
+        }
+    }
+
     private void startRaceUiPoll() {
         final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
         final Runnable[] r = new Runnable[1];

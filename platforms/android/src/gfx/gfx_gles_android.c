@@ -389,8 +389,13 @@ static void gles_screen_size(int *w, int *h) {
     else { sw = g_w; sh = g_h; }
     g_rw = sw; g_rh = sh;
     g_render_scale = gles_render_scale();
-    g_w = (int)((float)sw * g_render_scale); if (g_w < 320) g_w = 320;
-    g_h = (int)((float)sh * g_render_scale); if (g_h < 240) g_h = 240;
+    g_w = (int)((float)sw * g_render_scale);
+    g_h = (int)((float)sh * g_render_scale);
+    /* keep even sizes to avoid shimmering from odd-size upscale */
+    g_w -= (g_w & 1);
+    g_h -= (g_h & 1);
+    if (g_w < 320) g_w = 320;
+    if (g_h < 240) g_h = 240;
     if (w) *w = g_w; if (h) *h = g_h;
 }
 
@@ -410,8 +415,12 @@ static void gles_frame_begin(void) {
         if (g_win) SDL_GetWindowSizeInPixels(g_win, &sw, &sh);
         g_rw = sw; g_rh = sh;
         g_render_scale = gles_render_scale();
-        g_w = (int)((float)sw * g_render_scale); if (g_w < 320) g_w = 320;
-        g_h = (int)((float)sh * g_render_scale); if (g_h < 240) g_h = 240;
+        g_w = (int)((float)sw * g_render_scale);
+        g_h = (int)((float)sh * g_render_scale);
+        g_w -= (g_w & 1);
+        g_h -= (g_h & 1);
+        if (g_w < 320) g_w = 320;
+        if (g_h < 240) g_h = 240;
     }
     {
         static int logged = 0;
