@@ -122,7 +122,7 @@ target_include_directories(Open-rFactor PRIVATE
   ${RFPC_REPO_DIR}/platforms/pc/src/gfx
   ${CMAKE_BINARY_DIR}/gen)
 
-target_compile_definitions(Open-rFactor PRIVATE ${RFV_DEFINITIONS_PC} RF_ANDROID=1)
+target_compile_definitions(Open-rFactor PRIVATE ${RFV_DEFINITIONS_PC} RF_ANDROID=1 RF_GFX_DEFAULT_GLES=1)
 if(MF_BUILD_SHA)
   target_compile_definitions(Open-rFactor PRIVATE MF_BUILD_SHA="${MF_BUILD_SHA}")
 endif()

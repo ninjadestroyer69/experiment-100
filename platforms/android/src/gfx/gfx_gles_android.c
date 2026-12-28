@@ -3583,8 +3583,7 @@ static void gles_mark(const char *what, int car) { (void)what;(void)car; }
 static void gles_mark_clock(float seconds) { (void)seconds; }
 static unsigned gles_targets_epoch(void) { return 1; }
 
-/* expose as gfx_vk_backend symbol name because gfx_pc.c/gfx_android_stub expects it */
-const GfxBackend gfx_vk_backend = {
+const GfxBackend gfx_gles_backend = {
     "gles-android-diagnostic",
 #define GFX_ENTRY(ret, name, params, args) gles_##name,
     GFX_BACKEND_API(GFX_ENTRY)

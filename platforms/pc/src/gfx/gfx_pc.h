@@ -153,6 +153,7 @@ typedef struct GfxBackend {
 
 extern const GfxBackend gfx_null_backend;
 extern const GfxBackend gfx_vk_backend;
+extern const GfxBackend gfx_gles_backend;
 
 /* A texture's file stored by its own levels (DDS, gfx_pc.c): what the Vulkan backend keeps as it is. */
 typedef struct GfxDds {

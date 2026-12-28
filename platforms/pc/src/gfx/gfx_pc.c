@@ -31,6 +31,14 @@ static const GfxBackend *G = &gfx_null_backend;
 
 /* ---- the backend ---- */
 
+static const GfxBackend *gfx_backend_default(void) {
+#ifdef RF_GFX_DEFAULT_GLES
+    return &gfx_gles_backend;
+#else
+    return &gfx_vk_backend;
+#endif
+}
+
 /* Config.ini's display keys read over by rfpc.ini or the command line (spec_pc_video 7.2): main.c has read Config.ini
    (display_load) before it opens the display, and nothing has used these keys yet; they are written into the common
    code's structure here, before the renderer and the zone take them. Config.ini itself is never written. */
@@ -70,9 +78,10 @@ int gfx_init(void) {
        those kept since the start first. */
     pc_log_attach(glview_log);
     display_keys_over();
-    G = pc_setting_int("Headless", 0) ? &gfx_null_backend : &gfx_vk_backend;
+    G = pc_setting_int("Headless", 0) ? &gfx_null_backend : gfx_backend_default();
+    pc_log("gfx: backend '%s'", G->name ? G->name : "?");
     if (!G->init()) {
-        if (G != &gfx_null_backend) pc_fatal("Open-rFactor", "Vulkan could not be initialised (see run/log.txt).");
+        if (G != &gfx_null_backend) pc_fatal("Open-rFactor", "Renderer could not be initialised (see run/log.txt).");
         return 0;
     }
     return 1;
