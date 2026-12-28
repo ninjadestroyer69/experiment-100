@@ -102,7 +102,6 @@ static const SettingDef k_defs[] = {
     {"APP_SPINBOX_GAMEOPT_QRSTARTPOS", "Starting Pos", SET_RANGE, 0, 0, 105, 1, 0, "%.0f", 0},
     {"APP_SPINBOX_GAMEOPT_STARTINGTIME", "QUICK RaceStartingTime", SET_TIME, 0, -2, 1410, 30, 840, 0, 0},
     {"APP_SPINBOX_GAMEOPT_SKYTIME", "Sky Time", SET_RANGE, 0, -1, 24, 0.25f, -1, "%.2f h (-1 auto)", 0},
-    {"APP_SPINBOX_GAMEOPT_RENDERSCALE", "Render Scale", SET_RANGE, 0, 50, 100, 5.0f, 100, "%.0f%%", 0},
     {"APP_SPINBOX_GAMEOPT_TIMESCALE", "QUICK RaceTimeScale", SET_RANGE, 0, -1, 60, 1, 5, "X%.0f", 0},
     {"APP_SPINBOX_GAMEOPT_FORMATION", "QUICK Formation Lap", SET_LIST, k_start, 0, 0, 0, 3, 0, 0},
     {"APP_SPINBOX_GAMEOPT_RACEFINISHCRITERIA", "QUICK Race Finish Criteria", SET_LIST, k_finish, 0, 0, 0, 1, 0, 0},
@@ -223,6 +222,7 @@ static const SettingDef k_defs[] = {
        Custom, Keyboard, then each DirectInput device; the Vita has one pad: Custom and "PS Vita" (spec 6.1). */
     {"APP_SPINBOX_GAMEOPT_BASICAUDIO", "Basic Audio", SET_LIST, "Custom|Low|Medium|High", 0, 0, 0, 3, 0, 0},
     {"APP_SPINBOX_GAMEOPT_BASICDISPLAY", "Basic Display", SET_LIST, "Custom|Basic|Normal|High|Ultra|Auto", 0, 0, 0, 2, 0, 0},
+    {"APP_SPINBOX_GAMEOPT_RENDERSCALE", "Render Scale", SET_RANGE, 0, 50, 100, 5.0f, 100, "%.0f%%", 0},
     {"APP_SPINBOX_GAMEOPT_BASICCONTROLS", "Basic Controls", SET_LIST, g_basic_labels, 0, 0, 0, 0, 0, 0},
     /* PLR [ DRIVER ] (spec_menus_seance_options 13). */
     {"APP_SPINBOX_AICONTROLSDRIVER", "AI Controls Driver", SET_LIST, g_aicd_labels, 0, 0, 0, 2, 0, 0},
