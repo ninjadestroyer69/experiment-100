@@ -95,6 +95,33 @@ jobs:
           ls -lh dist/android-ndk/FFmpeg-NOTICE.txt dist/android-ndk/COPYING.LGPLv2.1
           sha256sum "$SO"
 
+      - name: Build Open-rFactor Android shared library (Vulkan ON, experimental)
+        run: |
+          set -euxo pipefail
+          cmake -G Ninja -S platforms/android-ndk -B build/android-ndk-vulkan \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=${ANDROID_ABI} \
+            -DANDROID_PLATFORM=android-${ANDROID_API} \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSDL3_DIR="$PWD/build/android-deps/sdl3/lib/cmake/SDL3" \
+            -DRF_ANDROID_VULKAN=ON \
+            -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/dist/android-ndk-vulkan"
+          cmake --build build/android-ndk-vulkan -j$(nproc)
+
+      - name: Verify Vulkan ON artifact (experimental)
+        run: |
+          set -euxo pipefail
+          SO=dist/android-ndk-vulkan/libOpen-rFactor.so
+          ls -lh "$SO"
+          file "$SO"
+          file "$SO" | grep -E "ELF 64-bit.*AArch64|ARM aarch64"
+          echo "==vulkan backend symbols present=="
+          readelf --symbols -W "$SO" 2>/dev/null | grep -E " gfx_vk_backend$| gfx_gles_backend$" | head -20 || true
+          echo "==undefined ffmpeg symbols (must be empty)=="
+          (readelf --symbols -W "$SO" 2>/dev/null || readelf --dyn-syms -W "$SO") | awk '$4=="UND" && $8 ~ /^(av|avcodec|avformat|avutil|sws_|swr_)/ {print; bad=1} END{exit bad}'
+          sha256sum "$SO"
+
+
       - name: Upload library artifact
         uses: actions/upload-artifact@v4
         with:
