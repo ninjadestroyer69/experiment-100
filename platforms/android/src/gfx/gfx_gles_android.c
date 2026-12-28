@@ -1208,6 +1208,7 @@ struct GfxProg {
     GLint uWet; GLint uClip, uRefl, uReflM, uReflOn;
     GLint uStill; /* car splashes fade with speed */
     GLint uDim; /* rain darkening of the scenery */
+    GLint uMfUp, uMfAmb; int mf_amb; /* directional ambient: world up in eye space, strength */
     GLint uPuddle, uWmap, uWmap2, uWaterTable, uWaterAtlas;
     int cube_unit;
     GLint uBone;
@@ -2097,6 +2098,7 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
     sb_add(&fsw, "uniform vec4 uClip; uniform sampler2D uRefl; uniform mat4 uReflM; uniform float uReflOn;\n");
     sb_add(&fsw, "uniform float uStill;\n");
     sb_add(&fsw, "uniform float uDim;\n");
+    sb_add(&fsw, "uniform vec3 uMfUp; uniform float uMfAmb;\n");
     sb_add(&fsw, "uniform vec4 uPuddle; uniform vec4 uWmap; uniform vec4 uWmap2;\n");
     sb_add(&fsw, "uniform sampler2D uWaterTable; uniform sampler2D uWaterAtlas;\n");
     if (k->f.omni) {
@@ -2296,6 +2298,18 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
         sb_add(&fsw, " if (t0.r + t0.g + t0.b < 0.001 && (uTestOn == 0 || t0.a > 0.5)) o.rgb = max(o.rgb, float3(0.78, 0.80, 0.83) * max(vCol.rgb, float3(0.85, 0.85, 0.85)));\n");
         #endif
     }
+    /* Directional ambient (after the PC's ~Directional Light, simplified): sky from above, ground bounce from
+       below, the sun by the angle of each face. Lit, non-cutout materials only; fades out in rain and at dusk. */
+    if ((k->f.light == 1 || k->f.light == 2) && !k->test) {
+        sb_add(&fsw, " if (uMfAmb > 0.001 && dot(oN.xyz, oN.xyz) > 0.0001) {\n");
+        sb_add(&fsw, "   vec3 an = normalize(oN.xyz);\n");
+        sb_add(&fsw, "   float au = dot(an, uMfUp) * 0.5 + 0.5;\n");
+        sb_add(&fsw, "   vec3 al = mix(vec3(0.44, 0.42, 0.40), vec3(0.66, 0.70, 0.78), au);\n");
+        sb_add(&fsw, "   al += vec3(0.48, 0.44, 0.36) * max(dot(an, fSun), 0.0);\n");
+        sb_add(&fsw, "   float ak = uMfAmb * smoothstep(0.0, 0.10, dot(fSun, uMfUp)) * clamp(oN.w, 0.0, 1.0);\n");
+        sb_add(&fsw, "   o.rgb = clamp(o.rgb * mix(vec3(1.0), al, ak), 0.0, 1.0);\n");
+        sb_add(&fsw, " }\n");
+    }
     sb_add(&fsw, " if (uTestOn > 0 && t0.a < fRef) discard;\n");
     sb_add(&fsw, " gl_FragColor = o;\n}\n");
 
@@ -2352,6 +2366,9 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
     p->uClip = glGetUniformLocation(prog, "uClip");
     p->uStill = glGetUniformLocation(prog, "uStill");
     p->uDim = glGetUniformLocation(prog, "uDim");
+    p->uMfUp = glGetUniformLocation(prog, "uMfUp");
+    p->uMfAmb = glGetUniformLocation(prog, "uMfAmb");
+    p->mf_amb = p->uMfUp >= 0 && p->uMfAmb >= 0;
     p->uRefl = glGetUniformLocation(prog, "uRefl");
     p->uReflM = glGetUniformLocation(prog, "uReflM");
     p->uReflOn = glGetUniformLocation(prog, "uReflOn");
@@ -2467,6 +2484,13 @@ static void prog_set_uniforms(GfxProg *p) {
         float dim = g_wet[0] * 3.0f;
         if (g_blend_on && (g_blend_dst == 2 || g_blend_src == 2)) dim = 0.0f; /* lamps and glows stay */
         glUniform1f(p->uDim, dim > 1.0f ? 1.0f : dim < 0.0f ? 0.0f : dim);
+    }
+    if (p->mf_amb) { /* directional ambient: main and reflection views; off in rain and on additive passes */
+        const float *v = g_mf_refl_mode == 1 ? g_mf_refl_view : g_mf_main_view;
+        float k = 1.0f - g_wet[0] * 3.0f;
+        if (g_mf_refl_mode == 0 || k < 0.0f || (g_blend_on && (g_blend_dst == 2 || g_blend_src == 2))) k = 0.0f;
+        glUniform3f(p->uMfUp, v[4], v[5], v[6]);
+        glUniform1f(p->uMfAmb, k);
     }
     if (p->uStill >= 0) { /* full below 3 m/s, none above 20 m/s */
         float st = 1.0f - (g_mf_speed - 3.0f) / 17.0f;
