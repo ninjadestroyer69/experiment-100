@@ -270,6 +270,7 @@ public class MFactorActivity extends SDLActivity {
                 (restartNeeded ? "Game data folder set." : "Ready to play.") + "\n" + modsLine(path) + "\n" + graphicsLine(),
                 path, null,
                 new Row(restartNeeded ? "START  (restart)" : "START", () -> { if (pendingRestart) restartApp(); }, 0xFFE8611C),
+                new Row("Render Scale: " + getRenderScalePref() + "%", this::cycleRenderScale, 0xFFFFFFFF),
                 new Row("Change folder", this::requestGameDataFolder, 0xFFFFFFFF),
                 new Row("Cancel", null, 0xFF9A9AA6));
     }
@@ -286,7 +287,84 @@ public class MFactorActivity extends SDLActivity {
 
     private String graphicsLine() {
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-        return "Graphics: OpenGL ES 2.0  \u00b7  " + dm.widthPixels + "\u00d7" + dm.heightPixels + "  \u00b7  landscape";
+        int rs = getRenderScalePref();
+        return "Graphics: OpenGL ES 2.0  \u00b7  " + dm.widthPixels + "\u00d7" + dm.heightPixels + "  \u00b7  landscape  \u00b7  Render " + rs + "%";
+    }
+
+    private android.content.SharedPreferences prefs() {
+        return getSharedPreferences("mfactor", MODE_PRIVATE);
+    }
+
+    private int getRenderScalePref() {
+        return prefs().getInt("render_scale_pct", 100);
+    }
+
+    private void cycleRenderScale() {
+        int v = getRenderScalePref();
+        int[] steps = new int[]{100, 90, 80, 70, 60, 50};
+        int next = 100;
+        for (int i = 0; i < steps.length; i++) {
+            if (steps[i] == v) { next = steps[(i + 1) % steps.length]; break; }
+        }
+        prefs().edit().putInt("render_scale_pct", next).apply();
+        applyRenderScaleToIni(next);
+        String cur = loadSavedRoot();
+        if (cur != null) showReadyPage(cur, pendingRestart);
+        else showManagePage();
+    }
+
+    private void applyRenderScaleToIni(int pct) {
+        String root = loadSavedRoot();
+        if (root == null) root = DEFAULT_ROOT;
+        try {
+            java.io.File base = new java.io.File(root, "UserData");
+            java.io.File ini = findRenderScaleIni(base);
+            if (ini == null) {
+                java.io.File alt = new java.io.File(base, "player/rfvita_options.ini");
+                if (alt.getParentFile() != null) alt.getParentFile().mkdirs();
+                ini = alt;
+            }
+            String content = "";
+            if (ini.exists()) {
+                byte[] b = new byte[(int) ini.length()];
+                java.io.FileInputStream fis = new java.io.FileInputStream(ini);
+                int off = 0; while (off < b.length) { int r = fis.read(b, off, b.length - off); if (r < 0) break; off += r; }
+                fis.close();
+                content = new String(b, 0, off, "UTF-8");
+            }
+            String line = "Render Scale=\"" + pct + "\"";
+            if (content.contains("Render Scale=")) {
+                content = content.replaceAll("(?m)^Render Scale=\".*?\"$", line);
+            } else {
+                if (content.length() > 0 && !content.endsWith("\n")) content += "\n";
+                content += line + "\n";
+            }
+            java.io.File parent = ini.getParentFile();
+            if (parent != null) parent.mkdirs();
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(ini);
+            fos.write(content.getBytes("UTF-8"));
+            fos.close();
+            toast("Render Scale: " + pct + "%");
+        } catch (Exception e) {
+            Log.e(TAG, "render scale ini write failed", e);
+            toast("Render scale saved (app).");
+        }
+    }
+
+    private java.io.File findRenderScaleIni(java.io.File base) {
+        if (base == null || !base.isDirectory()) return null;
+        java.io.File[] kids = base.listFiles();
+        if (kids == null) return null;
+        for (int i = 0; i < kids.length; i++) {
+            java.io.File k = kids[i];
+            if (k.isDirectory()) {
+                java.io.File found = findRenderScaleIni(k);
+                if (found != null) return found;
+            } else if (k.getName().equalsIgnoreCase("rfvita_options.ini")) {
+                return k;
+            }
+        }
+        return null;
     }
 
     private void showManagePage() {
@@ -297,6 +375,7 @@ public class MFactorActivity extends SDLActivity {
                         (v.isValid() ? "Valid rFactor installation." : "The selected folder is not valid."),
                 cur != null ? cur : DEFAULT_ROOT,
                 (v != null && !v.isValid()) ? v.describe() : null,
+                new Row("Render Scale: " + getRenderScalePref() + "%", this::cycleRenderScale, 0xFFFFFFFF),
                 new Row("Change folder", this::requestGameDataFolder, 0xFFFFFFFF),
                 new Row("Import mod (.zip)", this::requestModZip, 0xFFFFFFFF),
                 new Row("Import mod (folder)", this::requestModFolder, 0xFFFFFFFF),
