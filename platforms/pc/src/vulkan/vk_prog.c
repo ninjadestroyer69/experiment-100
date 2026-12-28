@@ -174,10 +174,11 @@ static int glslang_load(void) {
 #undef GL_LOAD
     }
 #else
-    /* Android/other: runtime DLL loading is Windows-only. Milestone 4 will provide
-       a linked glslang or preseeded SPIR-V cache strategy for Android Vulkan. */
-    pc_log("vulkan: no glslang runtime loader on this platform (programs need prebuilt SPIR-V cache or linked glslang)");
-    return 0;
+    /* Non-Windows (Android/Termux): use linked glslang C interface.
+       The build must link glslang libraries when Vulkan backend is enabled. */
+#define GL_LINK(f) p_##f = &f;
+    GLSLANG_FUNCS(GL_LINK)
+#undef GL_LINK
 #endif
     p_glslang_initialize_process();
     {
