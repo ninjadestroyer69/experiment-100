@@ -404,7 +404,7 @@ public class MFactorActivity extends SDLActivity {
                 (restartNeeded ? "Game data folder set." : "Ready to play.") + "\n" + modsLine(path) + "\n" + graphicsLine(),
                 path, null,
                 new Row(restartNeeded ? "START  (restart)" : "START", () -> { if (pendingRestart) restartApp(); }, 0xFFE8611C),
-                new Row("Render Scale: " + getRenderScalePref() + "%", this::cycleRenderScale, 0xFFFFFFFF),
+                new Row(resolutionLabel(), this::cycleRenderScale, 0xFFFFFFFF),
                 new Row("Change folder", this::requestGameDataFolder, 0xFFFFFFFF),
                 new Row("Cancel", null, 0xFF9A9AA6));
     }
@@ -419,10 +419,17 @@ public class MFactorActivity extends SDLActivity {
         return "Mods: " + mods.getPath() + (mods.isDirectory() ? "  (" + n + " items)" : "  (no Mods folder)");
     }
 
-    private String graphicsLine() {
+    private String resolutionLabel() {
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         int rs = getRenderScalePref();
-        return "Graphics: OpenGL ES 2.0  \u00b7  " + dm.widthPixels + "\u00d7" + dm.heightPixels + "  \u00b7  landscape  \u00b7  Render " + rs + "%";
+        int w = Math.max(320, (dm.widthPixels * rs) / 100);
+        int h = Math.max(240, (dm.heightPixels * rs) / 100);
+        return "Resolution: " + w + "x" + h + " (" + rs + "%)";
+    }
+
+    private String graphicsLine() {
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        return "Graphics: OpenGL ES 2.0  \u00b7  Display " + dm.widthPixels + "\u00d7" + dm.heightPixels + "  \u00b7  " + resolutionLabel();
     }
 
     private android.content.SharedPreferences prefs() {
@@ -509,7 +516,7 @@ public class MFactorActivity extends SDLActivity {
                         (v.isValid() ? "Valid rFactor installation." : "The selected folder is not valid."),
                 cur != null ? cur : DEFAULT_ROOT,
                 (v != null && !v.isValid()) ? v.describe() : null,
-                new Row("Render Scale: " + getRenderScalePref() + "%", this::cycleRenderScale, 0xFFFFFFFF),
+                new Row(resolutionLabel(), this::cycleRenderScale, 0xFFFFFFFF),
                 new Row("Change folder", this::requestGameDataFolder, 0xFFFFFFFF),
                 new Row("Import mod (.zip)", this::requestModZip, 0xFFFFFFFF),
                 new Row("Import mod (folder)", this::requestModFolder, 0xFFFFFFFF),
