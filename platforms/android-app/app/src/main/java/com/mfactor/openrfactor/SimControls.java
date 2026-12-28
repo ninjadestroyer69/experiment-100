@@ -44,6 +44,7 @@ final class SimControls {
     private boolean resize_mode = false;
     private Control resizing_control = null;
     private float button_size = 1.0f;
+    private View menuBtn;
     private static SimControls sInstance;
 
     private SimControls(Activity a, Input i) {
@@ -66,6 +67,7 @@ final class SimControls {
         if (sInstance == null || sInstance.container == null) return;
         int v = racing ? View.VISIBLE : View.GONE;
         if (sInstance.container.getVisibility() != v) sInstance.container.setVisibility(v);
+        if (sInstance.menuBtn != null) sInstance.menuBtn.setVisibility(View.VISIBLE);
     }
 
     private float dp(float v) {
@@ -107,11 +109,13 @@ final class SimControls {
 
     private void place(final Control c, String name, int w, int h, float fx, float fy) {
         c.name = name;
-        container.addView(c, new FrameLayout.LayoutParams((int) dp(w), (int) dp(h)));
+        FrameLayout target = "menu".equals(name) ? root : container;
+        target.addView(c, new FrameLayout.LayoutParams((int) dp(w), (int) dp(h)));
         c.fx = prefs.getFloat(name + "_x", fx);
         c.fy = prefs.getFloat(name + "_y", fy);
-        container.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> c.reposition());
+        target.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> c.reposition());
         c.post(c::reposition);
+        if ("menu".equals(name)) menuBtn = c;
     }
 
     private void shot() {
