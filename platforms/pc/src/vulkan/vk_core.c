@@ -29,7 +29,9 @@
 static PFN_vkAcquireFullScreenExclusiveModeEXT vk_acquire_fse;
 #endif
 /* VK_EXT_device_fault and VK_EXT_external_memory_host, loaded when the device has them. */
+#ifdef VK_EXT_device_fault
 static PFN_vkGetDeviceFaultInfoEXT vk_fault_info;
+#endif
 static PFN_vkSetDebugUtilsObjectNameEXT vk_set_name;
 PFN_vkGetMemoryHostPointerPropertiesEXT vk_host_pointer_properties;
 /* VK_NV_device_diagnostic_checkpoints, loaded with the diagnostic option Checkpoints. */
@@ -70,6 +72,7 @@ void vk_core_lost(VkResult r, const char *where, unsigned frame) {
 /* What the driver tells of the loss (VK_EXT_device_fault): its description, the addresses it names and its own codes.
    For the cause of a reset: a fault of the program's work (an address read or written outside its memory) or a time out. */
 void vk_core_fault(void) {
+#ifdef VK_EXT_device_fault
     VkDeviceFaultCountsEXT n;
     VkDeviceFaultInfoEXT info;
     VkDeviceFaultAddressInfoEXT addr[16];
@@ -116,6 +119,9 @@ void vk_core_fault(void) {
     for (i = 0; i < n.vendorInfoCount; i++)
         pc_log("vulkan: device fault: vendor \"%s\" code 0x%llx data 0x%llx", vend[i].description, (unsigned long long)vend[i].vendorFaultCode,
                (unsigned long long)vend[i].vendorFaultData);
+#else
+    (void)VC;
+#endif
 }
 
 const char *vk_result_name(VkResult r) {
@@ -657,7 +663,9 @@ static int make_device(void) {
     VkPhysicalDeviceFeatures2 have, want;
     VkPhysicalDeviceVulkan12Features have12, want12;
     VkPhysicalDeviceVulkan13Features have13, want13;
+#ifdef VK_EXT_device_fault
     VkPhysicalDeviceFaultFeaturesEXT have_fault, want_fault;
+#endif
     VkPhysicalDeviceRobustness2FeaturesEXT have_r2, want_r2;
     VkPhysicalDeviceAddressBindingReportFeaturesEXT have_ab, want_ab;
     int robust = pc_setting_int("Robustness", 0) & 7, has_r2 = 0;
@@ -670,8 +678,10 @@ static int make_device(void) {
     memset(&have_r2, 0, sizeof(have_r2));
     have_r2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT;
     VC.host_align = 0;
+#ifdef VK_EXT_device_fault
     memset(&have_fault, 0, sizeof(have_fault));
     have_fault.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT;
+#endif
     memset(&have13, 0, sizeof(have13));
     have13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
     memset(&have12, 0, sizeof(have12));
@@ -682,10 +692,17 @@ static int make_device(void) {
     have.pNext = &have12;
     if (robust && device_has(VC.gpu, VK_EXT_ROBUSTNESS_2_EXTENSION_NAME)) {
         has_r2 = 1;
-        have_fault.pNext = &have_r2;
     }
-    if (device_has(VC.gpu, VK_EXT_DEVICE_FAULT_EXTENSION_NAME)) have13.pNext = &have_fault;
-    else if (has_r2) have13.pNext = &have_r2;
+#ifdef VK_EXT_device_fault
+    if (device_has(VC.gpu, VK_EXT_DEVICE_FAULT_EXTENSION_NAME)) {
+        if (has_r2) have_fault.pNext = &have_r2;
+        have13.pNext = &have_fault;
+    } else if (has_r2) {
+        have13.pNext = &have_r2;
+    }
+#else
+    if (has_r2) have13.pNext = &have_r2;
+#endif
     /* (the address report's feature, asked first in the chain) */
     if (VC.messenger_for_report && device_has(VC.gpu, VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME)) {
         have_ab.pNext = have.pNext;
@@ -744,6 +761,7 @@ static int make_device(void) {
     VC.fse = 0;
 #endif
     /* What the driver says of a loss (log.txt), when it can say it. */
+#ifdef VK_EXT_device_fault
     memset(&want_fault, 0, sizeof(want_fault));
     want_fault.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT;
     if (have_fault.deviceFault) {
@@ -752,6 +770,7 @@ static int make_device(void) {
         want13.pNext = &want_fault;
         VC.fault = 1;
     }
+#endif
     /* The blocks the CPU writes in the program's own memory, imported: their addresses, which the common code keeps,
        outlive a device made again after a loss (vk_mem.c). */
     if (device_has(VC.gpu, VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME)) {
@@ -845,8 +864,12 @@ static int make_device(void) {
 #else
     VC.fse = 0;
 #endif
+#ifdef VK_EXT_device_fault
     vk_fault_info = VC.fault ? (PFN_vkGetDeviceFaultInfoEXT)vkGetDeviceProcAddr(VC.device, "vkGetDeviceFaultInfoEXT") : 0;
     if (!vk_fault_info) VC.fault = 0;
+#else
+    VC.fault = 0;
+#endif
     vk_host_pointer_properties =
         VC.host_import ? (PFN_vkGetMemoryHostPointerPropertiesEXT)vkGetDeviceProcAddr(VC.device, "vkGetMemoryHostPointerPropertiesEXT") : 0;
     if (!vk_host_pointer_properties) VC.host_import = 0;
@@ -1119,7 +1142,9 @@ static void device_part_drop(void) {
 #ifdef _WIN32
     vk_acquire_fse = 0;
 #endif
+#ifdef VK_EXT_device_fault
     vk_fault_info = 0;
+#endif
     vk_host_pointer_properties = 0;
     vk_cmd_checkpoint = 0;
     vk_checkpoint_data = 0;
