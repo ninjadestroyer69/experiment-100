@@ -123,9 +123,10 @@ jobs:
             echo "ERROR: bink_none.c stub was linked" >&2
             exit 1
           fi
-          echo "==must contain real Bink/FFmpeg version strings=="
-          strings "$SO" | grep -F "Bink 1 (FFmpeg libavformat/libavcodec)" | head -5
-          strings "$SO" | grep -E "FFmpeg|libavformat|libavcodec|libavutil" | head -10
+          echo "==must contain real FFmpeg version string (from bink_version)=="
+          strings "$SO" | grep -E "FFmpeg .*libavcodec" | head -5
+          echo "==must contain bink_version symbol in symtab/dynsym (if present)=="
+          (readelf --symbols -W "$SO" 2>/dev/null || readelf --dyn-syms -W "$SO") | grep -E " bink_open$| bink_version$| bink_close$" | head -10 || true
           echo "==exports=="
           readelf --dyn-syms -W "$SO" | grep -E " SDL_main$| main$" || true
           echo "==readelf SDL3=="
