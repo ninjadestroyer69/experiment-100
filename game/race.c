@@ -9208,6 +9208,10 @@ int race_active(void) {
     return g_active;
 }
 
+int race_touch_controls_on(void) {
+    return g_active && g_driving && !g_monitor_seen;
+}
+
 /* The race's start procedure (the port starts it at the player's first drive, or at the end of the reconnaissance laps):
    the field onto its grid slots, the player's car too while driven (the game's phase change places every car not
    lined up, sub_464AE0), then the lights of a standing start or the formation, "Begin Formation Lap" with Recon Timer

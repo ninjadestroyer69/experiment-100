@@ -64,7 +64,8 @@ final class SimControls {
 
     static void setRaceMode(boolean racing) {
         if (sInstance == null || sInstance.container == null) return;
-        sInstance.container.setVisibility(racing ? View.VISIBLE : View.GONE);
+        int v = racing ? View.VISIBLE : View.GONE;
+        if (sInstance.container.getVisibility() != v) sInstance.container.setVisibility(v);
     }
 
     private float dp(float v) {

@@ -147,10 +147,11 @@ JNIEXPORT void JNICALL Java_com_mfactor_openrfactor_MFactorActivity_nativeAxis(J
 }
 
 extern int race_active(void);
+extern int race_touch_controls_on(void);
 extern float gfx_android_last_fps(void);
 JNIEXPORT jboolean JNICALL Java_com_mfactor_openrfactor_MFactorActivity_nativeIsRaceActive(JNIEnv *env, jclass cls) {
     (void)env; (void)cls;
-    return race_active() ? JNI_TRUE : JNI_FALSE;
+    return race_touch_controls_on() ? JNI_TRUE : JNI_FALSE;
 }
 JNIEXPORT jfloat JNICALL Java_com_mfactor_openrfactor_MFactorActivity_nativeGetFps(JNIEnv *env, jclass cls) {
     (void)env; (void)cls;

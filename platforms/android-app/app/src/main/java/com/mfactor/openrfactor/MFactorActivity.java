@@ -485,7 +485,14 @@ public class MFactorActivity extends SDLActivity {
             java.io.FileOutputStream fos = new java.io.FileOutputStream(ini);
             fos.write(content.getBytes("UTF-8"));
             fos.close();
-            toast("Render Scale: " + pct + "%");
+            try {
+                java.io.File dir = new java.io.File(getFilesDir(), ".openrfactor");
+                dir.mkdirs();
+                java.io.FileOutputStream fos2 = new java.io.FileOutputStream(new java.io.File(dir, "render_scale.txt"));
+                fos2.write(String.valueOf(pct).getBytes("UTF-8"));
+                fos2.close();
+            } catch (Exception ignored) {}
+            toast("Resolution: " + pct + "%");
         } catch (Exception e) {
             Log.e(TAG, "render scale ini write failed", e);
             toast("Render scale saved (app).");
@@ -716,10 +723,10 @@ public class MFactorActivity extends SDLActivity {
                         if (racing) fpsLabel.setText(String.format(java.util.Locale.US, "FPS %.1f", getFps()));
                     }
                 } catch (Throwable ignored) {}
-                h.postDelayed(r[0], 250);
+                h.postDelayed(r[0], 150);
             }
         };
-        h.postDelayed(r[0], 250);
+        h.postDelayed(r[0], 150);
     }
 
     private void addControls() {

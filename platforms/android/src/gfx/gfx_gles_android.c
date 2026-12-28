@@ -317,6 +317,22 @@ static const char *gles_report(void) { return "render: Android GLES2 diagnostic 
 static float gles_render_scale(void) {
 #ifdef __ANDROID__
     float s = settings_value("Render Scale", 100.0f);
+    /* fallback: Android menu writes this file */
+    {
+        char p[1200];
+        FILE *f;
+        snprintf(p, sizeof(p), "%s/render_scale.txt", android_port_dir());
+        f = fopen(p, "rb");
+        if (f) {
+            char buf[64]; size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+            buf[n] = 0;
+            fclose(f);
+            if (n > 0) {
+                float v = (float)atof(buf);
+                if (v >= 10.0f && v <= 100.0f) s = v;
+            }
+        }
+    }
     if (s > 1.5f) s = s / 100.0f;
     if (s < 0.50f) s = 0.50f;
     if (s > 1.0f) s = 1.0f;
@@ -396,6 +412,13 @@ static void gles_frame_begin(void) {
         g_render_scale = gles_render_scale();
         g_w = (int)((float)sw * g_render_scale); if (g_w < 320) g_w = 320;
         g_h = (int)((float)sh * g_render_scale); if (g_h < 240) g_h = 240;
+    }
+    {
+        static int logged = 0;
+        if (!logged && g_rw > 0 && g_rh > 0) {
+            logged = 1;
+            MF_GL_LOGI("render scale: %.0f%% (%dx%d -> %dx%d)", g_render_scale * 100.0f, g_rw, g_rh, g_w, g_h);
+        }
     }
     if (g_render_scale < 0.999f) {
         gles_scale_ensure(g_w, g_h);
@@ -1424,14 +1447,14 @@ static GfxProg *gles_prog_make(const GfxProgDesc *k, const char *what) {
             "  tEnd = min(tEnd, tStart + 2.5);\n"
             "  float marchDist = tEnd - tStart;\n"
             "  if (marchDist > 0.0) {\n"
-            "   float stepSize = marchDist / 12.0;\n"
+            "   float stepSize = marchDist / 10.0;\n"
             "   float jitter = ign(gl_FragCoord.xy) * stepSize;\n"
             "   float tm = tStart + jitter;\n"
             "   float trans = 1.0;\n"
             "   vec3 scat = vec3(0.0);\n"
             "   float sunDot = max(dot(rayW, sunDirW), 0.0);\n"
             "   float hg = mix((1.0 - 0.55*0.55) / (4.0*3.14159*pow(max(0.001, 1.0 + 0.55*0.55 - 2.0*0.55*sunDot),1.5)), (1.0 - 0.04) / (4.0*3.14159*pow(max(0.001, 1.0 + 0.04 + 0.4*sunDot),1.5)), 0.3);\n"
-            "   for (int i=0;i<12;i++) {\n"
+            "   for (int i=0;i<10;i++) {\n"
             "    if (trans < 0.03) break;\n"
             "    vec3 pos = vec3(rayW.x * tm, camY + rayW.y * tm, rayW.z * tm);\n"
             "    float h = clamp((pos.y - cloudBottom) / (cloudTop - cloudBottom), 0.0, 1.0);\n"
