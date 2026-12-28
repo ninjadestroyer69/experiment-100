@@ -82,13 +82,30 @@ jobs:
           mkdir -p platforms/android-app/app/src/main/jniLibs/arm64-v8a
           cp -f dist/android-ndk/libOpen-rFactor.so platforms/android-app/app/src/main/jniLibs/arm64-v8a/
           cp -f build/android-deps/sdl3/lib/libSDL3.so platforms/android-app/app/src/main/jniLibs/arm64-v8a/
+          mkdir -p platforms/android-app/app/src/main/assets/licenses
+          cp -f dist/android-ndk/FFmpeg-NOTICE.txt platforms/android-app/app/src/main/assets/licenses/FFmpeg-NOTICE.txt
+          cp -f dist/android-ndk/COPYING.LGPLv2.1 platforms/android-app/app/src/main/assets/licenses/COPYING.LGPLv2.1
           echo "==jniLibs=="
           ls -lh platforms/android-app/app/src/main/jniLibs/arm64-v8a/
+          SO=platforms/android-app/app/src/main/jniLibs/arm64-v8a/libOpen-rFactor.so
           echo "==readelf Open-rFactor=="
-          readelf -h platforms/android-app/app/src/main/jniLibs/arm64-v8a/libOpen-rFactor.so | grep -E 'Class|Machine|Type'
-          readelf -d platforms/android-app/app/src/main/jniLibs/arm64-v8a/libOpen-rFactor.so | grep NEEDED
+          readelf -h "$SO" | grep -E 'Class|Machine|Type'
+          readelf -d "$SO" | grep NEEDED
+          echo "==symbols (dynamic/symtab, informational)=="
+          readelf --dyn-syms -W "$SO" | grep -E " bink_open$| bink_version$| bink_close$| avcodec_| avformat_" || true
+          readelf --symbols -W "$SO" 2>/dev/null | grep -E " bink_open$| bink_version$| bink_close$| avcodec_| avformat_| avutil_" | head -40 || true
+          echo "==undefined ffmpeg symbols (must be empty)=="
+          (readelf --symbols -W "$SO" 2>/dev/null || readelf --dyn-syms -W "$SO") | awk '$4=="UND" && $8 ~ /^(av|avcodec|avformat|avutil|sws_|swr_)/ {print; bad=1} END{exit bad}'
+          echo "==must not contain no-video stub string=="
+          if strings "$SO" | grep -F "this program plays no video (Car Tool)"; then
+            echo "ERROR: bink_none.c stub was linked" >&2
+            exit 1
+          fi
+          echo "==must contain real Bink/FFmpeg version strings=="
+          strings "$SO" | grep -F "Bink 1 (FFmpeg libavformat/libavcodec)" | head -5
+          strings "$SO" | grep -E "FFmpeg|libavformat|libavcodec|libavutil" | head -10
           echo "==exports=="
-          readelf --dyn-syms -W platforms/android-app/app/src/main/jniLibs/arm64-v8a/libOpen-rFactor.so | grep -E " SDL_main$| main$" || true
+          readelf --dyn-syms -W "$SO" | grep -E " SDL_main$| main$" || true
           echo "==readelf SDL3=="
           readelf -h platforms/android-app/app/src/main/jniLibs/arm64-v8a/libSDL3.so | grep -E 'Class|Machine|Type'
           echo "==sha256=="
@@ -128,7 +145,12 @@ jobs:
           test -f "$APK"
           ls -lh "$APK"
           sha256sum "$APK"
-          unzip -l "$APK" | grep -E 'lib/arm64-v8a/|AndroidManifest.xml|classes.dex|META-INF' | head -60
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/|AndroidManifest.xml|classes.dex|META-INF|FFmpeg-NOTICE|COPYING.LGPLv2.1' | head -80
+          unzip -l "$APK" | grep -F "lib/arm64-v8a/libOpen-rFactor.so"
+          unzip -l "$APK" | grep -F "lib/arm64-v8a/libSDL3.so"
+          echo "==APK contains FFmpeg LGPL notices=="
+          unzip -l "$APK" | grep -F "FFmpeg-NOTICE.txt"
+          unzip -l "$APK" | grep -F "COPYING.LGPLv2.1"
 
       - name: Version the APK
         run: |

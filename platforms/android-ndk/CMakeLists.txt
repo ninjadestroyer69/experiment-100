@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(OpenRFactorAndroidNDK C)
+project(OpenRFactorAndroidNDK C ASM)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_EXTENSIONS ON)
 if(NOT CMAKE_BUILD_TYPE)
@@ -21,6 +21,64 @@ target_compile_options(rfpc_lua PRIVATE -O2 -fPIC -w)
 
 set(RFV_SRC_DIR "${RFPC_REPO_DIR}/game")
 include("${RFPC_REPO_DIR}/cmake/sources.cmake")
+include("${RFPC_REPO_DIR}/cmake/ffmpeg.cmake")
+
+# FFmpeg (LGPL 2.1+): real Bink video playback for Android ARM64.
+# Cross-compiled with the NDK toolchain; only the Bink demuxer/decoders are enabled.
+if(NOT DEFINED ANDROID_NDK)
+  if(DEFINED CMAKE_ANDROID_NDK)
+    set(ANDROID_NDK "${CMAKE_ANDROID_NDK}")
+  elseif(DEFINED ENV{ANDROID_NDK_HOME})
+    set(ANDROID_NDK "$ENV{ANDROID_NDK_HOME}")
+  elseif(DEFINED ENV{ANDROID_NDK})
+    set(ANDROID_NDK "$ENV{ANDROID_NDK}")
+  endif()
+endif()
+if(NOT DEFINED ANDROID_PLATFORM_LEVEL AND DEFINED ANDROID_PLATFORM)
+  string(REGEX REPLACE ".*android-([0-9]+).*" "\\1" ANDROID_PLATFORM_LEVEL "${ANDROID_PLATFORM}")
+endif()
+if(NOT DEFINED ANDROID_PLATFORM_LEVEL AND DEFINED ANDROID_NATIVE_API_LEVEL)
+  set(ANDROID_PLATFORM_LEVEL "${ANDROID_NATIVE_API_LEVEL}")
+endif()
+if(NOT ANDROID_PLATFORM_LEVEL)
+  set(ANDROID_PLATFORM_LEVEL 24)
+endif()
+if(NOT DEFINED ANDROID_HOST_TAG)
+  if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+    set(ANDROID_HOST_TAG "darwin-x86_64")
+  else()
+    set(ANDROID_HOST_TAG "linux-x86_64")
+  endif()
+endif()
+set(_rfv_ndk_bin "${ANDROID_NDK}/toolchains/llvm/prebuilt/${ANDROID_HOST_TAG}/bin")
+set(_rfv_ndk_cc "${_rfv_ndk_bin}/aarch64-linux-android${ANDROID_PLATFORM_LEVEL}-clang")
+set(_rfv_ndk_cxx "${_rfv_ndk_bin}/aarch64-linux-android${ANDROID_PLATFORM_LEVEL}-clang++")
+if(NOT EXISTS "${_rfv_ndk_cc}")
+  # Fallback: some NDK layouts use target+api naming differently
+  file(GLOB _rfv_ndk_cc_glob "${_rfv_ndk_bin}/aarch64-linux-android*-clang")
+  list(GET _rfv_ndk_cc_glob 0 _rfv_ndk_cc)
+  string(REPLACE "-clang" "-clang++" _rfv_ndk_cxx "${_rfv_ndk_cc}")
+endif()
+set(_rfv_ndk_sysroot "${ANDROID_NDK}/toolchains/llvm/prebuilt/${ANDROID_HOST_TAG}/sysroot")
+message(STATUS "FFmpeg Android NDK cc: ${_rfv_ndk_cc}")
+rfv_ffmpeg(
+  PATH "${_rfv_ndk_bin}"
+  CONFIGURE
+    --enable-cross-compile
+    --target-os=android
+    --arch=aarch64
+    --cpu=armv8-a
+    --sysroot=${_rfv_ndk_sysroot}
+    --cc=${_rfv_ndk_cc}
+    --cxx=${_rfv_ndk_cxx}
+    --ar=${_rfv_ndk_bin}/llvm-ar
+    --nm=${_rfv_ndk_bin}/llvm-nm
+    --ranlib=${_rfv_ndk_bin}/llvm-ranlib
+    --strip=${_rfv_ndk_bin}/llvm-strip
+    --pkg-config=false
+    --enable-pic
+    --extra-cflags=-fPIC
+    --extra-ldflags=-fPIC)
 
 set(RFPC_BUILD_ID_H "${CMAKE_BINARY_DIR}/gen/build_id.h")
 add_custom_target(rfpc_build_id
@@ -50,7 +108,7 @@ add_library(Open-rFactor SHARED
   ${RFV_SOURCES_COMMON}
   ${RF_ANDROID_PLATFORM}
   ${RF_ANDROID_GFX}
-  ${RFV_SOURCES_VIDEO_NONE}
+  ${RFV_SOURCES_VIDEO}
   ${RFV_SOURCES_CARTOOL_PUBLIC}
   ${RFV_SOURCES_DEDICATED_PUBLIC})
 add_dependencies(Open-rFactor rfpc_build_id)
@@ -69,4 +127,12 @@ if(MF_BUILD_SHA)
 endif()
 target_compile_options(Open-rFactor PRIVATE -O2 -fPIC -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -Wno-sign-compare -Wno-unused-function)
 find_library(ANDROID_GLESV2_LIB GLESv2)
-target_link_libraries(Open-rFactor PRIVATE rfpc_lua SDL3::SDL3 ${ANDROID_ZLIB} m dl ${ANDROID_LOG_LIB} ${ANDROID_GLESV2_LIB})
+target_link_libraries(Open-rFactor PRIVATE rfpc_lua rfv_ffmpeg SDL3::SDL3 ${ANDROID_ZLIB} m dl ${ANDROID_LOG_LIB} ${ANDROID_GLESV2_LIB})
+
+# Preserve FFmpeg LGPL notices alongside the built Android library.
+if(RFV_FFMPEG_NOTICE)
+  add_custom_command(TARGET Open-rFactor POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${RFV_FFMPEG_NOTICE}" "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/FFmpeg-NOTICE.txt"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${RFV_FFMPEG_LICENSE}" "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/COPYING.LGPLv2.1"
+    COMMENT "Copy FFmpeg LGPL notice/license")
+endif()

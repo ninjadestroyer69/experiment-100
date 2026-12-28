@@ -70,15 +70,35 @@ jobs:
       - name: Verify artifact
         run: |
           set -euxo pipefail
-          ls -lh dist/android-ndk/libOpen-rFactor.so
-          file dist/android-ndk/libOpen-rFactor.so
-          readelf -h dist/android-ndk/libOpen-rFactor.so
-          readelf -d dist/android-ndk/libOpen-rFactor.so | grep NEEDED
-          readelf --dyn-syms -W dist/android-ndk/libOpen-rFactor.so | grep " main" || true
-          sha256sum dist/android-ndk/libOpen-rFactor.so
+          SO=dist/android-ndk/libOpen-rFactor.so
+          ls -lh "$SO"
+          file "$SO"
+          file "$SO" | grep -E "ELF 64-bit.*AArch64|ARM aarch64"
+          readelf -h "$SO"
+          readelf -d "$SO" | grep NEEDED
+          echo "==exports (dynamic)=="
+          readelf --dyn-syms -W "$SO" | grep -E " SDL_main$| main$| bink_open$| bink_version$| bink_close$| avcodec_| avformat_" || true
+          echo "==symbols (symtab, if present)=="
+          readelf --symbols -W "$SO" 2>/dev/null | grep -E " bink_open$| bink_version$| bink_close$| avcodec_| avformat_| avutil_" | head -40 || true
+          echo "==undefined ffmpeg symbols (must be empty)=="
+          (readelf --symbols -W "$SO" 2>/dev/null || readelf --dyn-syms -W "$SO") | awk '$4=="UND" && $8 ~ /^(av|avcodec|avformat|avutil|sws_|swr_)/ {print; bad=1} END{exit bad}'
+          echo "==must not contain no-video stub string=="
+          if strings "$SO" | grep -F "this program plays no video (Car Tool)"; then
+            echo "ERROR: bink_none.c stub was linked" >&2
+            exit 1
+          fi
+          echo "==must contain real Bink/FFmpeg version strings=="
+          strings "$SO" | grep -F "Bink 1 (FFmpeg libavformat/libavcodec)" | head -5
+          strings "$SO" | grep -E "FFmpeg|libavformat|libavcodec|libavutil" | head -10
+          echo "==FFmpeg license notice files=="
+          ls -lh dist/android-ndk/FFmpeg-NOTICE.txt dist/android-ndk/COPYING.LGPLv2.1
+          sha256sum "$SO"
 
       - name: Upload library artifact
         uses: actions/upload-artifact@v4
         with:
           name: Open-rFactor-android-arm64-so
-          path: dist/android-ndk/libOpen-rFactor.so
+          path: |
+            dist/android-ndk/libOpen-rFactor.so
+            dist/android-ndk/FFmpeg-NOTICE.txt
+            dist/android-ndk/COPYING.LGPLv2.1
