@@ -19,10 +19,24 @@ const char *pc_setting(const char *key, const char *def) {
     if (strcmp(key, "Height") == 0) return "720";
     if (strcmp(key, "VSync") == 0) return "1";
     if (strcmp(key, "ControllerHotPlug") == 0) return "1";
+    /* Experimental Vulkan selection (Phase 7): env-driven, default GLES. */
+    if (strcmp(key, "GfxBackend") == 0) {
+        const char *v = getenv("RF_GFX_BACKEND");
+        return (v && v[0]) ? v : def;
+    }
+    if (strcmp(key, "Vulkan") == 0) {
+        const char *v = getenv("RF_VULKAN");
+        return (v && v[0]) ? v : def;
+    }
     return def;
 }
 int pc_setting_int(const char *key, int def) { const char *v = pc_setting(key, NULL); return (v && v[0]) ? atoi(v) : def; }
-int pc_setting_given(const char *key) { (void)key; return 0; }
+int pc_setting_given(const char *key) {
+    if (!key) return 0;
+    if (strcmp(key, "GfxBackend") == 0) { const char *v = getenv("RF_GFX_BACKEND"); return v && v[0]; }
+    if (strcmp(key, "Vulkan") == 0) { const char *v = getenv("RF_VULKAN"); return v && v[0]; }
+    return 0;
+}
 void pc_log(const char *fmt, ...) { va_list ap; char b[1024]; va_start(ap,fmt); vsnprintf(b,sizeof(b),fmt,ap); va_end(ap); android_log("%s", b); }
 void pc_log_attach(void (*fn)(const char *line)) { (void)fn; }
 void pc_fatal(const char *title, const char *text) { android_log("FATAL %s: %s", title?title:"", text?text:""); }

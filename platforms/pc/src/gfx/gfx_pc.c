@@ -31,8 +31,39 @@ static const GfxBackend *G = &gfx_null_backend;
 
 /* ---- the backend ---- */
 
+static int gfx_vulkan_available(void) {
+#if defined(RF_ANDROID)
+# ifdef RF_ANDROID_VULKAN
+    return 1;
+# else
+    return 0;
+# endif
+#else
+    return 1;
+#endif
+}
+
+static int gfx_want_vulkan(void) {
+    const char *b = pc_setting("GfxBackend", NULL);
+    if (b && b[0]) {
+        if (strcasecmp(b, "vulkan") == 0 || strcasecmp(b, "vk") == 0) return 1;
+        if (strcasecmp(b, "gles") == 0 || strcasecmp(b, "gl") == 0 || strcasecmp(b, "gles-android") == 0) return 0;
+    }
+    if (pc_setting_int("Vulkan", 0)) return 1;
+    return 0;
+}
+
 static const GfxBackend *gfx_backend_default(void) {
 #ifdef RF_GFX_DEFAULT_GLES
+    /* Android default: GLES. Vulkan is experimental and only selected explicitly. */
+    if (gfx_want_vulkan()) {
+        if (gfx_vulkan_available()) {
+#ifdef RF_ANDROID_VULKAN
+            return &gfx_vk_backend;
+#endif
+        }
+        pc_log("gfx: Vulkan backend requested but not available in this build; using GLES");
+    }
     return &gfx_gles_backend;
 #else
     return &gfx_vk_backend;
@@ -81,7 +112,17 @@ int gfx_init(void) {
     G = pc_setting_int("Headless", 0) ? &gfx_null_backend : gfx_backend_default();
     pc_log("gfx: backend '%s'", G->name ? G->name : "?");
     if (!G->init()) {
-        if (G != &gfx_null_backend) pc_fatal("Open-rFactor", "Renderer could not be initialised (see run/log.txt).");
+        if (G == &gfx_null_backend) return 0;
+#ifdef RF_ANDROID_VULKAN
+        /* Experimental Android Vulkan: fall back to GLES instead of bricking the app. */
+        if (G == &gfx_vk_backend) {
+            pc_log("gfx: Vulkan backend init failed; falling back to GLES");
+            G = &gfx_gles_backend;
+            pc_log("gfx: backend '%s' (fallback)", G->name ? G->name : "?");
+            if (G->init()) return 1;
+        }
+#endif
+        pc_fatal("Open-rFactor", "Renderer could not be initialised (see run/log.txt).");
         return 0;
     }
     return 1;
