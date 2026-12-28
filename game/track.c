@@ -1847,7 +1847,6 @@ static int g_wet_view;
 /* gfx_gles_android.c */
 void mf_refl_view(int mode, const float view[16], float plane_y);
 void mf_refl_picture(unsigned tex);
-void mf_scene_light(const GfxSceneLight *l);
 #endif
 static struct {
     GlTarget t;
@@ -14272,9 +14271,6 @@ static void scene_light_params(const float sun_dir[3]) {
         made = 1;
     }
     gfx_scene_light_set(&l);
-#ifdef __ANDROID__
-    mf_scene_light(&l);
-#endif
 }
 
 /* The main view's reading of the cascades and of the clouds' map (track_draw, before its frame): the world's maps
