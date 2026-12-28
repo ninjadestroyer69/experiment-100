@@ -76,28 +76,6 @@ jobs:
             -DSDL3_DIR="$PWD/build/android-deps/sdl3/lib/cmake/SDL3"
           cmake --build build/android-ndk -j$(nproc)
 
-      - name: FFmpeg PIC diagnostics
-        if: always()
-        run: |
-          set +e
-          echo "==FFmpeg config.mak flags=="
-          for f in build/android-ndk/ffmpeg/ffbuild/config.mak build/android-ndk/ffmpeg/config.mak; do
-            if [ -f "$f" ]; then
-              echo "--- $f ---"
-              grep -nE '^(CFLAGS|CPPFLAGS|ASFLAGS|LDFLAGS|CC|AR|NM|RANLIB)=' "$f" | head -40
-            fi
-          done
-          echo "==compile_commands avio/id3v2 (command proof)=="
-          if [ -f build/android-ndk/compile_commands.json ]; then
-            python3 -c "import json; cmds=json.load(open('build/android-ndk/compile_commands.json')); found=set(); [ (found.add(n), print('---',n), print((c.get('command') or ' '.join(c.get('arguments',[])))[:2000]) ) for n in ['libavformat/avio.c','libavformat/id3v2.c','libavcodec/bink.c','libavutil/mem.c'] for c in cmds if n not in found and c.get('file','').endswith(n) ]" || true
-          fi
-          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          AVIO_OBJ=$(find build/android-ndk -name 'avio.c.o' | head -1)
-          echo "avio.o: $AVIO_OBJ"
-          if [ -n "$AVIO_OBJ" ]; then
-            "$NDK_BIN/llvm-readelf" -r "$AVIO_OBJ" | head -60 || readelf -r "$AVIO_OBJ" | head -60
-          fi
-
       - name: Package native libs for APK (arm64-v8a)
         run: |
           set -euxo pipefail
