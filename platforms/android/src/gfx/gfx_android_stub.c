@@ -116,17 +116,27 @@ const char *pc_setting(const char *key, const char *def) {
     if (strcmp(key, "Height") == 0) return "720";
     if (strcmp(key, "VSync") == 0) return "1";
     if (strcmp(key, "ControllerHotPlug") == 0) return "1";
-    /* Experimental Vulkan selection (Phase 7/10): env/file-driven, default GLES. */
+    /* Experimental Vulkan selection (Phase 7/10): env/file-driven. When built with
+       RF_ANDROID_VULKAN=ON default to Vulkan unless rf_gfx_backend.txt explicitly selects GLES.
+       RF_ANDROID_VULKAN=OFF builds remain GLES-only/default. */
     if (strcmp(key, "GfxBackend") == 0) {
         const char *v = android_gfx_backend_override();
         if (v && v[0]) return v;
+#ifdef RF_ANDROID_VULKAN
+        return "vulkan";
+#else
         return def;
+#endif
     }
     if (strcmp(key, "Vulkan") == 0) {
         const char *v = android_gfx_backend_override();
         if (v && v[0] && (strcasecmp(v, "vulkan") == 0 || strcasecmp(v, "vk") == 0 || strcmp(v, "1") == 0)) return "1";
         if (v && v[0] && (strcasecmp(v, "gles") == 0 || strcasecmp(v, "gl") == 0 || strcmp(v, "0") == 0)) return "0";
+#ifdef RF_ANDROID_VULKAN
+        return "1";
+#else
         return def;
+#endif
     }
     return def;
 }
