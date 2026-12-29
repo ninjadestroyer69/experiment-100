@@ -1493,6 +1493,18 @@ static void put_sun_funcs(Src *s) {
     put(s, "%s", at + strlen(k_cloud_one));
 }
 
+/* Android/Adreno 830: heavy PC shader paths can trip the shader watchdog on track draws.
+   Defaults keep Android conservative; PC unchanged. Overridable via rf_vk_settings.txt. */
+#ifdef __ANDROID__
+static int g_vk_rain_shader = 0;
+static int g_vk_ssr = 0;
+static int g_vk_shadow_pcf = 0;
+#else
+static int g_vk_rain_shader = 1;
+static int g_vk_ssr = 1;
+static int g_vk_shadow_pcf = 1;
+#endif
+
 /* A program that reads the sun shadows: a game's program lit by the sun (per vertex or per pixel), while the port's
    choices that make them are on (made at the program's making: off, the program is the game's exactly). */
 static int sun_reads(const GfxProgDesc *k) {
@@ -1572,18 +1584,6 @@ static int g_prelude_over;
 /* The text being written is a program's HDR variant (~Tone Mapping, vk_tone.c): drawn into the world's picture of
    floating point, where nothing holds the colour to 1 any more but the program itself. */
 static int g_hdr_text;
-
-/* Android/Adreno 830: heavy PC shader paths can trip the shader watchdog on track draws.
-   Defaults keep Android conservative; PC unchanged. Overridable via rf_vk_settings.txt. */
-#ifdef __ANDROID__
-static int g_vk_rain_shader = 0;
-static int g_vk_ssr = 0;
-static int g_vk_shadow_pcf = 0;
-#else
-static int g_vk_rain_shader = 1;
-static int g_vk_ssr = 1;
-static int g_vk_shadow_pcf = 1;
-#endif
 
 /* What every program shares: buffer references to the parameter blocks, the push constants, the bindless maps. */
 static void prelude(Src *s, int fragment, int basic) {
@@ -3835,7 +3835,6 @@ static void dump_write_file(const char *path, const char *src) {
 void vk_prog_dump(unsigned prog_id) {
     GfxProg *p = 0;
     Src vs, fs;
-    int i;
     if (prog_id < 1 || prog_id > (unsigned)g_nprogs) {
         pc_log("vulkan: prog dump: prog %u out of range (nprogs=%d)", prog_id, g_nprogs);
         return;
