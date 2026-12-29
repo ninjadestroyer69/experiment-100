@@ -737,6 +737,12 @@ static int make_device(void) {
         !have13.dynamicRendering || !have13.synchronization2) {
         pc_log("vulkan: the GPU lacks a feature the renderer needs (BC textures, anisotropy, buffer addresses, descriptor indexing, "
                "dynamic rendering, synchronization2)");
+        pc_log("vulkan: missing features: bc=%d anisotropy=%d bda=%d descIndex=%d runtimeDesc=%d partialBound=%d "
+               "sampledUpdAfterBind=%d updUnused=%d dynRender=%d sync2=%d",
+               (int)have.features.textureCompressionBC, (int)have.features.samplerAnisotropy,
+               (int)have12.bufferDeviceAddress, (int)have12.descriptorIndexing, (int)have12.runtimeDescriptorArray,
+               (int)have12.descriptorBindingPartiallyBound, (int)have12.descriptorBindingSampledImageUpdateAfterBind,
+               (int)have12.descriptorBindingUpdateUnusedWhilePending, (int)have13.dynamicRendering, (int)have13.synchronization2);
         return 0;
     }
     memset(&want13, 0, sizeof(want13));
