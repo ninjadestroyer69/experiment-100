@@ -868,6 +868,15 @@ int vk_tone_post_pass(VkCommandBuffer cb, VkImageView ldr_view, int samples, uns
     VkDescriptorSet set;
     int hi, li;
     if (!T.on || !cb || !post || !vk_live() || !rect->extent.width || !rect->extent.height || T.post_failed) return 0;
+#ifdef __ANDROID__
+    /* Adreno 830: post pass uses BDA buffer references in the sky-effects shader head and fails with
+       VK_ERROR_UNKNOWN (-13). Fall back to the plain tone pass on Android for now. */
+    if (!T.post_failed) {
+        pc_log("vulkan: tone pass (post) disabled on Android (BDA path), using plain tone pass");
+        T.post_failed = 1;
+    }
+    return 0;
+#endif
     if (samples < 1 || samples > 16) samples = 1;
     if (!programs_make()) return 0;
     if (!T.post_fs) {

@@ -2123,6 +2123,7 @@ static void vkg_frame_end(int system_dialog) {
         minimised = !VC.surface_lost && vk_live();
     }
     vk_stats.acquire_us += thread_now_us() - t0;
+    if (image != UINT32_MAX && (!VC.images || !VC.rendered || image >= VC.image_count)) image = UINT32_MAX;
     if (image != UINT32_MAX) {
         VkImageBlit b;
         VkImage dst = VC.images[image];
