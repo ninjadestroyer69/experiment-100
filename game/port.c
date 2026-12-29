@@ -347,6 +347,14 @@ float port_value(PortChoice c) {
 #ifdef __ANDROID__
     if (c == PORT_DYNAMIC_SKY) return 1.0f;
     if (c == PORT_SKY_TRACK_CLOUDS) v = k_port[c].vita;
+#ifdef RF_ANDROID_VULKAN
+    /* Android Vulkan mobile defaults: keep visuals on but avoid desktop-sized perf traps. */
+    if (c == PORT_COCKPIT_FACE_MAX_SIZE) v = 256.0f;
+    if (c == PORT_REARVIEW_TARGET_LIMIT) v = 512.0f;
+    if (c == PORT_DYNAMIC_SHADOW_SIZE) v = 2048.0f;
+    if (c == PORT_SKY_CLOUD_STEPS) v = 24.0f;
+    if (c == PORT_AMBIENT_OCCLUSION) v = 1.0f;
+#endif
 #endif
     return settings_value(k_port[c].key, v);
 }

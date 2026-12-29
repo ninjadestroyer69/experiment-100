@@ -1224,7 +1224,7 @@ static void submit(int final, uint32_t image) {
     si.commandBufferCount = n;
     si.pCommandBuffers = cbs;
     if (final) {
-        if (image != UINT32_MAX) {
+        if (image != UINT32_MAX && VC.rendered && VC.swapchain && VC.surface && image < VC.image_count) {
             si.waitSemaphoreCount = 1;
             si.pWaitSemaphores = &F.acquired[F.slot];
             si.pWaitDstStageMask = &wait;
@@ -2150,7 +2150,7 @@ static void vkg_frame_end(int system_dialog) {
     R.acc_us += thread_now_us() - F.t_open;
     R.acc_frames++;
     submit(1, image);
-    if (image != UINT32_MAX) {
+    if (image != UINT32_MAX && VC.swapchain && VC.surface && VC.rendered && image < VC.image_count) {
         VkPresentInfoKHR pi;
         t0 = thread_now_us();
         memset(&pi, 0, sizeof(pi));

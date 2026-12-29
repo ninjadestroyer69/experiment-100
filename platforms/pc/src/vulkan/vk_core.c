@@ -982,6 +982,7 @@ static int make_swapchain(void) {
     VkSemaphoreCreateInfo si;
     int w = 0, h = 0;
     VkResult r;
+    if (!VC.device || !VC.gpu || !VC.surface || !VC.window) return 0;
     SDL_GetWindowSizeInPixels(VC.window, &w, &h);
     if (w <= 0 || h <= 0) return 0;
     r = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(VC.gpu, VC.surface, &caps);
@@ -1113,6 +1114,7 @@ static int make_swapchain(void) {
 }
 
 int vk_core_swapchain_ready(void) {
+    if (!VC.device || !VC.window || !VC.surface || VC.surface_lost) return 0;
     /* Full screen and window present differently (make_swapchain): a change of the window's kind makes it again. */
     if (VC.swapchain && VC.fs_mode != ((SDL_GetWindowFlags(VC.window) & SDL_WINDOW_FULLSCREEN) != 0)) VC.stale = 1;
     if (VC.stale || !VC.swapchain) {
@@ -1258,7 +1260,7 @@ int vk_core_remake(void) {
 
 int vk_core_surface_remake(void) {
     VkBool32 present = VK_FALSE;
-    if (!VC.device) return 0;
+    if (!VC.device || !VC.instance || !VC.gpu || !VC.window) return 0;
     vkDeviceWaitIdle(VC.device);
     drop_swapchain_semaphores();
     if (VC.swapchain) vkDestroySwapchainKHR(VC.device, VC.swapchain, 0);
@@ -1267,7 +1269,7 @@ int vk_core_surface_remake(void) {
     if (VC.surface) vkDestroySurfaceKHR(VC.instance, VC.surface, 0);
     VC.surface = 0;
     VC.fse_app = VC.fse_held = 0;
-    if (!SDL_Vulkan_CreateSurface(VC.window, VC.instance, 0, &VC.surface)) {
+    if (!SDL_Vulkan_CreateSurface(VC.window, VC.instance, 0, &VC.surface) || !VC.surface) {
         pc_log("vulkan: the surface lost is not made again yet (%s)", SDL_GetError());
         VC.surface = 0;
         return 0;
