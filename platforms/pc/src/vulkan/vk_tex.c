@@ -127,10 +127,20 @@ void vk_tex_slot_release(int slot) {
 static void write_descriptor(int slot) {
     VkDescriptorImageInfo ii;
     VkWriteDescriptorSet w;
-    if (!vk_tex[slot].view || !g_set || !vk_live()) return;
+    int white = vk_tex_index(g_default[GFX_MAP_WHITE]);
+    int cube = vk_tex_index(g_black_cube);
+    VkImageView view;
+    if (!g_set || !vk_live()) return;
+    view = vk_tex[slot].view;
+    /* Adreno/robustness: never leave a null/invalid descriptor; use a valid 1x1 dummy. */
+    if (!view) {
+        if (vk_tex[slot].cube) view = (cube >= 0) ? vk_tex[cube].view : VK_NULL_HANDLE;
+        else view = (white >= 0) ? vk_tex[white].view : VK_NULL_HANDLE;
+    }
+    if (!view) return;
     g_gen[slot]++;
     memset(&ii, 0, sizeof(ii));
-    ii.imageView = vk_tex[slot].view;
+    ii.imageView = view;
     ii.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     memset(&w, 0, sizeof(w));
     w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
