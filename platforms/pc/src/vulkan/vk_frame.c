@@ -1118,6 +1118,11 @@ static void frame_open(void) {
     F.ts_probe[s] = 0;
     F.ts_zone0[s] = (uint8_t)F.zone;
     F.ts_zoned[s] = F.zone_every || !F.ts_zone_at || F.t_open - F.ts_zone_at >= TS_ZONE_US;
+#ifdef __ANDROID__
+    /* Android/Adreno stability: zoned GPU timestamp passes correlate with periodic
+       VK_ERROR_DEVICE_LOST on frame submission during bring-up. Keep PC behavior. */
+    F.ts_zoned[s] = 0;
+#endif
     if (F.ts_zoned[s]) F.ts_zone_at = F.t_open;
     S.bdirty = 1;
 }
