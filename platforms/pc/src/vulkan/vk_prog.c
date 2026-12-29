@@ -681,6 +681,9 @@ static const char k_sun_funcs[] =
     " return nb;\n"
     "}\n"
     "float sun_pcf(SunP s, int c, SunC a, float rho) {\n"
+    "#ifdef VK_SHADOW_PCF_OFF\n"
+    " return textureLod(sampler2DArrayShadow(SUNMAP, SUNCMP), vec4(a.q.xy, float(c), a.q.z), 0.0);\n"
+    "#else\n"
     " float side = float(s.w.y), lit = 0.0;\n"
     " for (int i = 0; i < 24; i++) {\n"
     "  float g = float(i) * 2.3999632;\n"
@@ -688,6 +691,7 @@ static const char k_sun_funcs[] =
     "  lit += textureLod(sampler2DArrayShadow(SUNMAP, SUNCMP), vec4(a.q.xy + o / side, float(c), a.q.z + dot(a.dz, o)), 0.0);\n"
     " }\n"
     " return lit * (1.0 / 24.0);\n"
+    "#endif\n"
     "}\n"
     "float sun_share(SunP s, int c, int n, float d, vec3 pe, vec3 ng) {\n"
     " float side = s.sf.y, off = 0.8 * s.rad[c] / side;\n"
@@ -1089,6 +1093,7 @@ static const char k_sun_funcs[] =
     " int wk = 8;\n"
     " vec3 sk = env;\n"
     " vec4 h = vec4(0.0);\n"
+    "#ifndef VK_SSR_OFF\n"
     " if (s.rf.x > 0.5) {\n"
     "  sk = ssr_sky(r, env);\n"
     "  h = ssr_trace(pe, r);\n"
@@ -1104,6 +1109,7 @@ static const char k_sun_funcs[] =
     "  if (wk != 3 && m.a > 0.5) wk = 11;\n"
     "  wst_x |= wmv_why << 4;\n"
     " }\n"
+    "#endif\n"
     " env = mix(sk, h.rgb, h.a * (0.55 + 0.45 * gloss));\n"
     " float glint = pow(max(dot(r, pc.fp.sun.xyz), 0.0), mix(600.0, 2500.0, pud)) * mix(8.0, 24.0, pud);\n"
     " float kr = mix(F * (0.35 + 0.45 * grey), 0.2 + 0.8 * F, pud);\n"
@@ -1443,7 +1449,10 @@ static const char k_car_rain[] =
     " vec3 env = pc.fp.fogc.rgb * 0.85;\n"
     " if (s.rf.x > 0.5) {\n"
     "  vec3 sk = car_far(rc, pe, r, env);\n"
-    "  vec4 h = car_trace(rc, pe, r);\n"
+    "  vec4 h = vec4(0.0,0.0,-1.0,0.0);\n"
+    "#ifndef VK_SSR_OFF\n"
+    "  h = car_trace(rc, pe, r);\n"
+    "#endif\n"
     "  env = mix(sk, h.rgb, h.a);\n"
     " }\n"
     " float kr = wm * (rough ? 0.25 : 1.0) * F;\n"
@@ -1509,6 +1518,9 @@ static int ao_reads(const GfxProgDesc *k) {
 static int rain_reads(const GfxProgDesc *k) {
     static int on = -1;
     if (on < 0) on = port_on(PORT_RAIN_CAR_WET) ? 1 : 0;
+#ifdef __ANDROID__
+    if (!g_vk_rain_shader) return 0;
+#endif
     return on && !k->skin && sun_reads(k);
 }
 
@@ -1561,12 +1573,29 @@ static int g_prelude_over;
    floating point, where nothing holds the colour to 1 any more but the program itself. */
 static int g_hdr_text;
 
+/* Android/Adreno 830: heavy PC shader paths can trip the shader watchdog on track draws.
+   Defaults keep Android conservative; PC unchanged. Overridable via rf_vk_settings.txt. */
+#ifdef __ANDROID__
+static int g_vk_rain_shader = 0;
+static int g_vk_ssr = 0;
+static int g_vk_shadow_pcf = 0;
+#else
+static int g_vk_rain_shader = 1;
+static int g_vk_ssr = 1;
+static int g_vk_shadow_pcf = 1;
+#endif
+
 /* What every program shares: buffer references to the parameter blocks, the push constants, the bindless maps. */
 static void prelude(Src *s, int fragment, int basic) {
     put(s, "#version 460\n#extension GL_EXT_buffer_reference : require\n#extension GL_EXT_nonuniform_qualifier : require\n");
     if (g_prelude_rain && !basic) put(s, "#extension GL_EXT_buffer_reference_uvec2 : require\n");
     /* the sun's compared readings at level 0 (k_sun_funcs sun_pcf: textureLod of a shadow array) */
     if (fragment && !basic) put(s, "#extension GL_EXT_texture_shadow_lod : require\n");
+#ifdef __ANDROID__
+    if (!g_vk_ssr) put(s, "#define VK_SSR_OFF 1\n");
+    if (!g_vk_shadow_pcf) put(s, "#define VK_SHADOW_PCF_OFF 1\n");
+    if (!g_vk_rain_shader) put(s, "#define VK_RAIN_SHADER_OFF 1\n");
+#endif
     /* the wet look's probe (sun_wet, wst_put: its atomic minimum and store, which need the device's pixel stores) */
 #ifndef __ANDROID__
     /* Android/Adreno 830: fragment BDA atomics (WetS atomicMin) can hang TBDR; keep probe disabled. */
@@ -2100,6 +2129,11 @@ static void vertex_glsl(const GfxProgDesc *k, Src *s) {
         g_prelude_rain = 0;
     }
     shared_names(s, 0);
+    if (rain_reads(k)) {
+        /* Rain vertex exposure reads the exposure texture (T2D/SMP/TIX/SIX). */
+        put(s, "layout(set = 0, binding = 0) uniform texture2D T2D[];\n"
+               "layout(set = 0, binding = 2) uniform sampler SMP[%d];\n" K_TABLE_INDEX, VK_SAMPLERS);
+    }
     if (dl_reads(k) && k->f.light == 1) put(s, "%s", k_dl_funcs);
     put(s, "layout(location = 0) in vec3 aPos;\nlayout(location = 1) in vec3 aNrm;\nlayout(location = 2) in vec4 aCol;\n");
     for (i = 0; i < k->uv_sets && i < 4; i++) put(s, "layout(location = %d) in vec2 aUv%d;\n", 3 + i, i);
@@ -2184,8 +2218,14 @@ static void vertex_glsl(const GfxProgDesc *k, Src *s) {
                " if (pc.rd != uvec2(0u)) {\n"
                "  RainD q = RainD(pc.rd);\n"
                "  uint i = q.first + uint(gl_VertexIndex);\n"
+#ifdef __ANDROID__
+               "  if (q.xt != 0u) {\n"
+#endif
                "  vec4 e = texelFetch(sampler2D(T2D[TIX(q.xt)], SMP[SIX(q.xt)]), ivec2(int(i & 1023u), int(i >> 10u)), 0);\n"
                "  oRx = vec3(min(e.r * (255.0 / 127.0), 1.0), e.g, 1.0 + float(q.cls));\n"
+#ifdef __ANDROID__
+               "  }\n"
+#endif
                " }\n");
     }
     put(s, "}\n");
@@ -2488,7 +2528,10 @@ static void glass_fragment_glsl(Src *s) {
            " vec3 env = pc.fp.fogc.rgb * 0.85;\n"
            " if (s.rf.x > 0.5 && drop > 0.0) {\n"
            "  vec3 sk = car_far(rc, pe, r, env);\n"
-           "  vec4 h = car_trace(rc, pe, r);\n"
+           "  vec4 h = vec4(0.0,0.0,-1.0,0.0);\n"
+    "#ifndef VK_SSR_OFF\n"
+    "  h = car_trace(rc, pe, r);\n"
+    "#endif\n"
            "  env = mix(sk, h.rgb, h.a);\n"
            " }\n"
            " float rs = max(dot(r, pc.fp.sun.xyz), 0.0);\n"
@@ -3388,6 +3431,10 @@ static int layout_and_cache(void) {
 
 int vk_prog_init(void) {
     int v;
+    g_vk_rain_shader = pc_setting_int("VkRainShader", g_vk_rain_shader);
+    g_vk_ssr = pc_setting_int("VkSSR", g_vk_ssr);
+    g_vk_shadow_pcf = pc_setting_int("VkShadowPCF", g_vk_shadow_pcf);
+    pc_log("vulkan: shader toggles rain=%d ssr=%d shadow_pcf=%d", g_vk_rain_shader, g_vk_ssr, g_vk_shadow_pcf);
     if (!layout_and_cache()) return 0;
     {
         Src fs = {0};
