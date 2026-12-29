@@ -614,7 +614,11 @@ static void rc_emit(VkCommandBuffer cb, int type, const void *p) {
     }
     case RC_DRAW: vkCmdDraw(cb, ((const RcDraw *)p)->count, 1, ((const RcDraw *)p)->first, 0); break;
     case RC_DRAWI: vkCmdDrawIndexed(cb, ((const RcDraw *)p)->count, 1, ((const RcDraw *)p)->first, 0, 0); break;
-    case RC_CHECK: vk_cmd_checkpoint(cb, (const void *)(uintptr_t)*(const uint64_t *)p); break;
+    case RC_CHECK:
+#ifdef __ANDROID__
+        if (!VC.checkpoints && CK.crumb_buf) { vkCmdFillBuffer(cb, CK.crumb_buf, 0, sizeof(uint32_t), (uint32_t)*(const uint64_t *)p); break; }
+#endif
+        vk_cmd_checkpoint(cb, (const void *)(uintptr_t)*(const uint64_t *)p); break;
     case RC_TS: vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, F.qp, *(const uint32_t *)p); break;
     case RC_CLEAR: {
         const RcClear *c = p;
@@ -1179,6 +1183,29 @@ static void submit(int final, uint32_t image) {
     }
     rendering_end();
     if (F.upload) {
+#ifdef __ANDROID__
+        if (F.draw) {
+            /* Adreno/TBDR: upload and draw are separate command buffers in one submit.
+               Barrier so transfer writes are visible before vertex/index/uniform/shader reads. */
+            VkMemoryBarrier2 mb;
+            VkDependencyInfo dep;
+            memset(&mb, 0, sizeof(mb));
+            mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+            mb.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+            mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+            mb.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT | VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT |
+                              VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
+                              VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
+            mb.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT |
+                               VK_ACCESS_2_UNIFORM_READ_BIT | VK_ACCESS_2_SHADER_READ_BIT |
+                               VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
+            memset(&dep, 0, sizeof(dep));
+            dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+            dep.memoryBarrierCount = 1;
+            dep.pMemoryBarriers = &mb;
+            vkCmdPipelineBarrier2(F.upload, &dep);
+        }
+#endif
         vkEndCommandBuffer(F.upload);
         cbs[n++] = F.upload;
     }
@@ -2110,7 +2137,8 @@ static void vkg_frame_end(int system_dialog) {
                    VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE, 0);
     }
     checkpoint(CK_FRAME_END, 0, 0, 0, cb);
-    vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, F.qp, (uint32_t)F.slot * TS_SLOT + 1u);
+    if (F.ts[F.slot] && F.qp != VK_NULL_HANDLE)
+        vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, F.qp, (uint32_t)F.slot * TS_SLOT + 1u);
     vk_stats.record_us += thread_now_us() - F.t_open;
     R.acc_us += thread_now_us() - F.t_open;
     R.acc_frames++;
@@ -3339,9 +3367,56 @@ static struct {
     uint64_t first[VK_FRAMES], last[VK_FRAMES];
     unsigned frame[VK_FRAMES];
     uint64_t checked, bad;
+#ifdef __ANDROID__
+    VkBuffer crumb_buf;
+    VkDeviceMemory crumb_mem;
+    volatile uint32_t *crumb;
+    unsigned crumb_remade;
+#endif
 } CK;
 
 static void checkpoint_line(const char *what, uint64_t seq);
+
+#ifdef __ANDROID__
+static int crumb_ensure(void) {
+    VkBufferCreateInfo bi;
+    VkMemoryRequirements req;
+    VkMemoryAllocateInfo ai;
+    VkPhysicalDeviceMemoryProperties mp;
+    void *map = 0;
+    uint32_t i, type = UINT32_MAX;
+    if (CK.crumb && CK.crumb_buf && CK.crumb_remade == VC.remade) return 1;
+    if (CK.crumb_buf) { /* old device destroyed; handles are stale */ CK.crumb = 0; CK.crumb_buf = 0; CK.crumb_mem = 0; }
+    if (!VC.device || !VC.gpu) return 0;
+    memset(&bi, 0, sizeof(bi));
+    bi.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    bi.size = 256;
+    bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    if (vkCreateBuffer(VC.device, &bi, 0, &CK.crumb_buf) != VK_SUCCESS) { CK.crumb_buf = 0; return 0; }
+    vkGetBufferMemoryRequirements(VC.device, CK.crumb_buf, &req);
+    vkGetPhysicalDeviceMemoryProperties(VC.gpu, &mp);
+    for (i = 0; i < mp.memoryTypeCount; i++) {
+        if ((req.memoryTypeBits & (1u << i)) &&
+            (mp.memoryTypes[i].propertyFlags & (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) ==
+                (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) { type = i; break; }
+    }
+    if (type == UINT32_MAX) { vkDestroyBuffer(VC.device, CK.crumb_buf, 0); CK.crumb_buf = 0; return 0; }
+    memset(&ai, 0, sizeof(ai));
+    ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    ai.allocationSize = req.size;
+    ai.memoryTypeIndex = type;
+    if (vkAllocateMemory(VC.device, &ai, 0, &CK.crumb_mem) != VK_SUCCESS) { vkDestroyBuffer(VC.device, CK.crumb_buf, 0); CK.crumb_buf = 0; return 0; }
+    if (vkBindBufferMemory(VC.device, CK.crumb_buf, CK.crumb_mem, 0) != VK_SUCCESS ||
+        vkMapMemory(VC.device, CK.crumb_mem, 0, req.size, 0, &map) != VK_SUCCESS) {
+        vkDestroyBuffer(VC.device, CK.crumb_buf, 0); vkFreeMemory(VC.device, CK.crumb_mem, 0); CK.crumb_buf = 0; CK.crumb_mem = 0; return 0;
+    }
+    CK.crumb = (volatile uint32_t *)map;
+    *CK.crumb = 0;
+    CK.crumb_remade = VC.remade;
+    return 1;
+}
+#endif
 
 /* The texture words a mark's draw reads (n of them in w, cube[] whether each names a cube map): its push block's (a
    program's eight, a mod's set's eight; the basic program's and a 2D draw's first; a cascade's first when its material
@@ -3450,6 +3525,12 @@ static void checkpoints_slot(int opening, int slot) {
 static void checkpoint(int kind, unsigned prog, const GfxProg *p, const VkPush *pc, VkCommandBuffer direct) {
     CkMark *m;
     uint64_t seq;
+#ifdef __ANDROID__
+    int crumb = !VC.checkpoints;
+    if (crumb) {
+        if (!crumb_ensure()) return;
+    } else
+#endif
     if (!VC.checkpoints) return;
     if (!CK.ring) {
         CK.ring = calloc(CK_RING, sizeof(CkMark));
@@ -3502,19 +3583,32 @@ static void checkpoint(int kind, unsigned prog, const GfxProg *p, const VkPush *
         m->gen = mark_gen(m, &bad);
         m->badmap = (uint8_t)bad;
     }
+#ifdef __ANDROID__
+    if (crumb) {
+        if (direct) vkCmdFillBuffer(direct, CK.crumb_buf, 0, sizeof(uint32_t), (uint32_t)seq);
+        else rc_cmd(RC_CHECK, &seq, sizeof(seq));
+        return;
+    }
+#endif
     if (direct) vk_cmd_checkpoint(direct, (const void *)(uintptr_t)seq);
     else rc_cmd(RC_CHECK, &seq, sizeof(seq));
 }
 
 static void vkg_mark(const char *what, int car) {
+#ifndef __ANDROID__
     if (!VC.checkpoints) return;
+#endif
     if (what) snprintf(CK.what, sizeof(CK.what), "%s", what);
     else CK.what[0] = 0;
     CK.car = car + 3;
 }
 
 static void vkg_mark_clock(float seconds) {
+#ifdef __ANDROID__
+    CK.clock = seconds;
+#else
     if (VC.checkpoints) CK.clock = seconds;
+#endif
 }
 
 /* The devices made again so far: each one cleared every render target (device_remake). */
@@ -3559,7 +3653,37 @@ void vk_frame_checkpoints(void) {
     VkCheckpointDataNV d[16];
     uint32_t n = 16, i;
     uint64_t lo = 0, hi = 0, k;
-    if (!VC.checkpoints || !vk_checkpoint_data || !CK.ring || !VC.queue) return;
+    if (!VC.checkpoints || !vk_checkpoint_data || !CK.ring || !VC.queue) {
+#ifdef __ANDROID__
+        /* Adreno breadcrumb: last seq written by GPU via vkCmdFillBuffer. */
+        if (CK.crumb && CK.ring && CK.seq && VC.lost) {
+            uint32_t seq = *CK.crumb;
+            uint64_t last = seq ? (uint64_t)seq : CK.seq;
+            CkMark *m;
+            char names[8][40];
+            uint32_t w[16];
+            uint8_t cube[16];
+            int nw, j;
+            pc_log("vulkan: breadcrumb (Adreno): gpu last seq=%u cpu last seq=%llu lost frame=%u", seq, (unsigned long long)CK.seq, VC.lost_frame);
+            if (last > 0 && CK.seq - last < CK_RING) {
+                m = &CK.ring[last % CK_RING];
+                nw = mark_words(m, w, cube);
+                for (j = 0; j < nw && j < 8; j++) ck_tex(names[j], sizeof(names[0]), w[j]);
+                for (; j < 8; j++) names[j][0] = 0;
+                pc_log("vulkan: breadcrumb mark #%llu: frame %u pass %u target %u kind %u prog 0x%04x mod %u what='%s' car=%d clock=%.2f badmap=%u",
+                       (unsigned long long)last, m->frame, (unsigned)m->pass, (unsigned)m->target, (unsigned)m->kind,
+                       (unsigned)m->prog, (unsigned)m->mod, m->what, m->car, m->clock, (unsigned)m->badmap);
+                pc_log("vulkan: breadcrumb mark #%llu maps: %s %s %s %s %s %s %s %s", (unsigned long long)last,
+                       names[0], names[1], names[2], names[3], names[4], names[5], names[6], names[7]);
+            } else {
+                pc_log("vulkan: breadcrumb: no matching mark in ring for seq=%llu (ring size %u)", (unsigned long long)last, (unsigned)CK_RING);
+            }
+        } else if (VC.lost) {
+            pc_log("vulkan: breadcrumb unavailable (crumb=%p ring=%p seq=%llu)", (void*)CK.crumb, (void*)CK.ring, (unsigned long long)CK.seq);
+        }
+#endif
+        return;
+    }
     for (i = 0; i < 16; i++) {
         memset(&d[i], 0, sizeof(d[i]));
         d[i].sType = VK_STRUCTURE_TYPE_CHECKPOINT_DATA_NV;
