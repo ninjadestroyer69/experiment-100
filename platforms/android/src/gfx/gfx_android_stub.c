@@ -3,6 +3,7 @@
 #include "plat_android.h"
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #ifdef RF_ANDROID_VULKAN
@@ -13,6 +14,67 @@
  * Do NOT force Headless=1 and do NOT alias vk backend to null here.
  */
 
+static void android_trim_setting(char *s) {
+    char *p = s, *e;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+    if (p != s) memmove(s, p, strlen(p) + 1);
+    e = s + strlen(s);
+    while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n')) { e--; *e = 0; }
+}
+
+static int android_read_setting_file(const char *path, char *buf, size_t cap) {
+    FILE *f = fopen(path, "rb");
+    size_t n;
+    if (!f) return 0;
+    n = fread(buf, 1, cap - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    android_trim_setting(buf);
+    return buf[0] != 0;
+}
+
+static const char *android_gfx_backend_override(void) {
+    /* Reliable experimental selection on Android (env vars are unreliable for apps).
+       Checked locations (first match wins):
+       - env RF_GFX_BACKEND / RF_VULKAN
+       - /sdcard/Download/rf_gfx_backend.txt  (content: vulkan|gles)
+       - /sdcard/Android/data/com.mfactor.openrfactor/files/rf_gfx_backend.txt
+       - <plat_port_dir()>/rf_gfx_backend.txt (if port dir is initialized)
+       Caches positive results; caches negative only after port dir is available so an
+       early call before android_paths_init() does not hide a later port-dir config file. */
+    static char buf[64];
+    static int cached = 0;
+    const char *v;
+    const char *paths[] = {
+        "/sdcard/Download/rf_gfx_backend.txt",
+        "/sdcard/Android/data/com.mfactor.openrfactor/files/rf_gfx_backend.txt",
+        NULL
+    };
+    int i;
+    const char *pd;
+    if (cached) return buf[0] ? buf : NULL;
+    v = getenv("RF_GFX_BACKEND");
+    if (v && v[0]) { strncpy(buf, v, sizeof(buf) - 1); buf[sizeof(buf)-1] = 0; android_trim_setting(buf); if (buf[0]) { cached = 1; return buf; } }
+    v = getenv("RF_VULKAN");
+    if (v && v[0] && strcmp(v, "0") != 0) { strncpy(buf, "vulkan", sizeof(buf) - 1); buf[sizeof(buf)-1] = 0; cached = 1; return buf; }
+    for (i = 0; paths[i]; i++) {
+        if (android_read_setting_file(paths[i], buf, sizeof(buf))) { cached = 1; return buf; }
+    }
+    /* try port dir if initialized */
+    pd = plat_port_dir();
+    if (pd && pd[0]) {
+        char p[1024];
+        snprintf(p, sizeof(p), "%s/rf_gfx_backend.txt", pd);
+        if (android_read_setting_file(p, buf, sizeof(buf))) { cached = 1; return buf; }
+        cached = 1; /* port dir checked: negative result is stable */
+        buf[0] = 0;
+        return NULL;
+    }
+    /* port dir not ready yet: do not cache negative result */
+    buf[0] = 0;
+    return NULL;
+}
+
 /* pc_* symbols expected by reused gfx_pc.c */
 const char *pc_setting(const char *key, const char *def) {
     if (!key) return def;
@@ -22,22 +84,27 @@ const char *pc_setting(const char *key, const char *def) {
     if (strcmp(key, "Height") == 0) return "720";
     if (strcmp(key, "VSync") == 0) return "1";
     if (strcmp(key, "ControllerHotPlug") == 0) return "1";
-    /* Experimental Vulkan selection (Phase 7): env-driven, default GLES. */
+    /* Experimental Vulkan selection (Phase 7/10): env/file-driven, default GLES. */
     if (strcmp(key, "GfxBackend") == 0) {
-        const char *v = getenv("RF_GFX_BACKEND");
-        return (v && v[0]) ? v : def;
+        const char *v = android_gfx_backend_override();
+        if (v && v[0]) return v;
+        return def;
     }
     if (strcmp(key, "Vulkan") == 0) {
-        const char *v = getenv("RF_VULKAN");
-        return (v && v[0]) ? v : def;
+        const char *v = android_gfx_backend_override();
+        if (v && v[0] && (strcasecmp(v, "vulkan") == 0 || strcasecmp(v, "vk") == 0 || strcmp(v, "1") == 0)) return "1";
+        if (v && v[0] && (strcasecmp(v, "gles") == 0 || strcasecmp(v, "gl") == 0 || strcmp(v, "0") == 0)) return "0";
+        return def;
     }
     return def;
 }
 int pc_setting_int(const char *key, int def) { const char *v = pc_setting(key, NULL); return (v && v[0]) ? atoi(v) : def; }
 int pc_setting_given(const char *key) {
     if (!key) return 0;
-    if (strcmp(key, "GfxBackend") == 0) { const char *v = getenv("RF_GFX_BACKEND"); return v && v[0]; }
-    if (strcmp(key, "Vulkan") == 0) { const char *v = getenv("RF_VULKAN"); return v && v[0]; }
+    if (strcmp(key, "GfxBackend") == 0 || strcmp(key, "Vulkan") == 0) {
+        const char *v = android_gfx_backend_override();
+        return v && v[0] ? 1 : 0;
+    }
     return 0;
 }
 void pc_log(const char *fmt, ...) { va_list ap; char b[1024]; va_start(ap,fmt); vsnprintf(b,sizeof(b),fmt,ap); va_end(ap); android_log("%s", b); }
