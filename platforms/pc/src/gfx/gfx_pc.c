@@ -31,16 +31,13 @@ static const GfxBackend *G = &gfx_null_backend;
 
 /* ---- the backend ---- */
 
+#ifdef RF_GFX_DEFAULT_GLES
 static int gfx_vulkan_available(void) {
-#if defined(RF_ANDROID)
 # ifdef RF_ANDROID_VULKAN
     return 1;
 # else
     return 0;
 # endif
-#else
-    return 1;
-#endif
 }
 
 static int gfx_want_vulkan(void) {
@@ -52,6 +49,7 @@ static int gfx_want_vulkan(void) {
     if (pc_setting_int("Vulkan", 0)) return 1;
     return 0;
 }
+#endif
 
 static const GfxBackend *gfx_backend_default(void) {
 #ifdef RF_GFX_DEFAULT_GLES
