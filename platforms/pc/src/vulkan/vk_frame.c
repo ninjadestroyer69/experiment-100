@@ -616,7 +616,10 @@ static void rc_emit(VkCommandBuffer cb, int type, const void *p) {
     case RC_DRAWI: vkCmdDrawIndexed(cb, ((const RcDraw *)p)->count, 1, ((const RcDraw *)p)->first, 0, 0); break;
     case RC_CHECK:
 #ifdef __ANDROID__
-        if (!VC.checkpoints && CK.crumb_buf) { vkCmdFillBuffer(cb, CK.crumb_buf, 0, sizeof(uint32_t), (uint32_t)*(const uint64_t *)p); break; }
+        if (!VC.checkpoints) {
+            VkBuffer crumb = vk_crumb_buf();
+            if (crumb) { vkCmdFillBuffer(cb, crumb, 0, sizeof(uint32_t), (uint32_t)*(const uint64_t *)p); break; }
+        }
 #endif
         vk_cmd_checkpoint(cb, (const void *)(uintptr_t)*(const uint64_t *)p); break;
     case RC_TS: vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, F.qp, *(const uint32_t *)p); break;
@@ -665,6 +668,9 @@ static void rc_prologue(VkCommandBuffer cb, const RcState *s) {
     if (s->ib.buf) rc_emit(cb, RC_IB, &s->ib);
 }
 
+#ifdef __ANDROID__
+static VkBuffer vk_crumb_buf(void);
+#endif
 static void rc_play(VkCommandBuffer cb, const uint8_t *b, size_t n) {
     size_t at = 0;
     while (at < n) {
@@ -3374,6 +3380,9 @@ static struct {
     unsigned crumb_remade;
 #endif
 } CK;
+#ifdef __ANDROID__
+static VkBuffer vk_crumb_buf(void) { return CK.crumb_buf; }
+#endif
 
 static void checkpoint_line(const char *what, uint64_t seq);
 
