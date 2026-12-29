@@ -577,6 +577,9 @@ static void rc_state_reset(RcState *s) {
 }
 
 /* One command on a command buffer. */
+#ifdef __ANDROID__
+static VkBuffer vk_crumb_buf(void);
+#endif
 static void rc_emit(VkCommandBuffer cb, int type, const void *p) {
     switch (type) {
     case RC_PIPE: vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, *(const VkPipeline *)p); break;
@@ -668,9 +671,6 @@ static void rc_prologue(VkCommandBuffer cb, const RcState *s) {
     if (s->ib.buf) rc_emit(cb, RC_IB, &s->ib);
 }
 
-#ifdef __ANDROID__
-static VkBuffer vk_crumb_buf(void);
-#endif
 static void rc_play(VkCommandBuffer cb, const uint8_t *b, size_t n) {
     size_t at = 0;
     while (at < n) {
