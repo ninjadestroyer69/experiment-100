@@ -515,7 +515,7 @@ static VkShaderModule module_of_text(const char *text, int stage, const char *wh
 }
 
 /* A pipeline of one triangle over the target (no vertex, no depth, no blending) into `format` at `samples`. */
-static VkPipeline tri_pipeline(VkShaderModule fs, VkFormat format, int samples) {
+static VkPipeline tri_pipeline(VkShaderModule fs, VkFormat format, int samples, const char *what) {
     VkPipelineShaderStageCreateInfo st[2];
     VkPipelineVertexInputStateCreateInfo vi;
     VkPipelineInputAssemblyStateCreateInfo ia;
@@ -530,6 +530,7 @@ static VkPipeline tri_pipeline(VkShaderModule fs, VkFormat format, int samples) 
     VkPipelineRenderingCreateInfo ri;
     VkGraphicsPipelineCreateInfo ci;
     VkPipeline pipe = 0;
+    VkResult r;
     memset(st, 0, sizeof(st));
     st[0].sType = st[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     st[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -584,7 +585,11 @@ static VkPipeline tri_pipeline(VkShaderModule fs, VkFormat format, int samples) 
     ci.pColorBlendState = &cb;
     ci.pDynamicState = &dy;
     ci.layout = vk_prog_layout();
-    if (vkCreateGraphicsPipelines(VC.device, 0, 1, &ci, 0, &pipe) != VK_SUCCESS) pipe = 0;
+    r = vkCreateGraphicsPipelines(VC.device, 0, 1, &ci, 0, &pipe);
+    if (r != VK_SUCCESS) {
+        pc_log("vulkan: tone pipeline create failed: %s, VkResult=%d, samples=%d, format=%d", what ? what : "(null)", (int)r, samples, (int)format);
+        pipe = 0;
+    }
     return pipe;
 }
 
@@ -620,7 +625,7 @@ static int lut_bake(VkCommandBuffer cb) {
     VkPush pc;
     VkDescriptorSet set;
     if (!T.lut && !lut_make()) return 0;
-    if (!T.bake) T.bake = tri_pipeline(T.bake_fs, VK_FORMAT_R16G16B16A16_SFLOAT, 1);
+    if (!T.bake) T.bake = tri_pipeline(T.bake_fs, VK_FORMAT_R16G16B16A16_SFLOAT, 1, "tone bake");
     if (!T.bake) return 0;
     vk_barrier(cb, T.lut, VK_IMAGE_ASPECT_COLOR_BIT, 1, 1, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -725,7 +730,7 @@ int vk_tone_pass(VkCommandBuffer cb, VkImageView ldr_view, int samples, unsigned
     if (!programs_make()) return 0;
     if (!T.lut_ready && !lut_bake(cb)) return 0;
     grade_check(cb);
-    if (!T.pass[samples]) T.pass[samples] = tri_pipeline(T.pass_fs, VK_FORMAT_R8G8B8A8_UNORM, samples);
+    if (!T.pass[samples]) T.pass[samples] = tri_pipeline(T.pass_fs, VK_FORMAT_R8G8B8A8_UNORM, samples, "tone pass (normal)");
     hi = vk_tex_index(hdr_tex);
     li = vk_tex_index(T.lut_tex);
     if (page_tex) pi = vk_tex_index(page_tex);
@@ -779,7 +784,7 @@ int vk_tone_import(VkCommandBuffer cb, VkImageView hdr_view, int samples, unsign
     if (!T.on || !cb || !vk_live() || !rect->extent.width || !rect->extent.height) return 0;
     if (samples < 1 || samples > 16) samples = 1;
     if (!programs_make()) return 0;
-    if (!T.import[samples]) T.import[samples] = tri_pipeline(T.import_fs, T.hdr_format, samples);
+    if (!T.import[samples]) T.import[samples] = tri_pipeline(T.import_fs, T.hdr_format, samples, "tone import");
     pi = vk_tex_index(page_tex);
     if (!T.import[samples] || pi < 0) return 0;
     memset(&ca, 0, sizeof(ca));
@@ -846,7 +851,7 @@ int vk_tone_post_pass(VkCommandBuffer cb, VkImageView ldr_view, int samples, uns
     }
     if (!T.lut_ready && !lut_bake(cb)) return 0;
     grade_check(cb);
-    if (!T.post[samples]) T.post[samples] = tri_pipeline(T.post_fs, VK_FORMAT_R8G8B8A8_UNORM, samples);
+    if (!T.post[samples]) T.post[samples] = tri_pipeline(T.post_fs, VK_FORMAT_R8G8B8A8_UNORM, samples, "tone pass (post)");
     hi = vk_tex_index(hdr_tex);
     li = vk_tex_index(T.lut_tex);
     if (!T.post[samples] || hi < 0 || li < 0) return 0;
