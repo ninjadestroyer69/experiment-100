@@ -1120,6 +1120,14 @@ static void frame_open(void) {
     F.open = 1;
     F.t_open = thread_now_us();
     F.upload = cb_new();
+#ifdef __ANDROID__
+    /* Android/Adreno stability: disable GPU timestamp queries during bring-up. */
+    F.ts[s] = 0;
+    F.ts_n[s] = 0;
+    F.ts_probe[s] = 0;
+    F.ts_zone0[s] = (uint8_t)F.zone;
+    F.ts_zoned[s] = 0;
+#else
     vkCmdResetQueryPool(F.upload, F.qp, (uint32_t)s * TS_SLOT, TS_SLOT);
     vkCmdWriteTimestamp2(F.upload, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, F.qp, (uint32_t)s * TS_SLOT);
     F.ts[s] = 1;
@@ -1127,12 +1135,8 @@ static void frame_open(void) {
     F.ts_probe[s] = 0;
     F.ts_zone0[s] = (uint8_t)F.zone;
     F.ts_zoned[s] = F.zone_every || !F.ts_zone_at || F.t_open - F.ts_zone_at >= TS_ZONE_US;
-#ifdef __ANDROID__
-    /* Android/Adreno stability: zoned GPU timestamp passes correlate with periodic
-       VK_ERROR_DEVICE_LOST on frame submission during bring-up. Keep PC behavior. */
-    F.ts_zoned[s] = 0;
-#endif
     if (F.ts_zoned[s]) F.ts_zone_at = F.t_open;
+#endif
     S.bdirty = 1;
 }
 
