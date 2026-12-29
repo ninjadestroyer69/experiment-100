@@ -441,7 +441,12 @@ static void put(Src *s, const char *fmt, ...) {
 /* A texture word's place and sampler (VK_TEX_WORD), bounded to the table: a word gone wrong reads a place of the table,
    which always holds a live view (vk_tex.c table_fill), and a sampler place, which always holds a sampler, never a
    descriptor outside the table (docs/PORTING_PC.md "The first loss: a map's place outside the table"). */
+#ifdef __ANDROID__
+/* Adreno 830: dynamic descriptor indexing without nonuniformEXT() can hang the descriptor waterfall. */
+#define K_TABLE_INDEX "#define TIX(t) nonuniformEXT(min((t) & 0xFFFFFu, 32767u))\n#define SIX(t) nonuniformEXT(min((t) >> 20, 511u))\n"
+#else
 #define K_TABLE_INDEX "#define TIX(t) min((t) & 0xFFFFFu, 32767u)\n#define SIX(t) min((t) >> 20, 511u)\n"
+#endif
 _Static_assert(VK_TEX_MAX == 32768 && VK_SAMPLERS == 512, "K_TABLE_INDEX bounds the words to the table");
 
 /* The port's sun shadows (game/gfx.h GfxSunShadow, written by vk_frame.c vkg_sun_shadow_set): the cascades' matrices
@@ -1352,8 +1357,14 @@ static const char k_car_rain[] =
     " vec3 ex = dFdx(pe), ey = dFdy(pe);\n"
     /* (a lamp's glow, a part that adds its light: GFX_RAIN_LIGHT, 1 + 3) */
     " if (sun_hid || vRx.z > 3.5) return vec4(0.0, 0.0, 0.0, 1.0);\n"
+#ifdef __ANDROID__
+    " if (pc.rd == uvec2(0u)) return vec4(0.0, 0.0, 0.0, 1.0);\n"
+#endif
     " SunP s = pc.fp.sh;\n"
     " RainD q = RainD(pc.rd);\n"
+#ifdef __ANDROID__
+    " if (q.car == uvec2(0u)) return vec4(0.0, 0.0, 0.0, 1.0);\n"
+#endif
     " RainC rc = RainC(q.car);\n"
     " vec3 wp = s.cam.xyz + vec3(dot(pc.fp.w0.xyz, pe), dot(pc.fp.w1.xyz, pe), dot(pc.fp.w2.xyz, pe));\n"
     " float heat = 1.0 - vRx.y * rc.k.y;\n"
@@ -1557,7 +1568,12 @@ static void prelude(Src *s, int fragment, int basic) {
     /* the sun's compared readings at level 0 (k_sun_funcs sun_pcf: textureLod of a shadow array) */
     if (fragment && !basic) put(s, "#extension GL_EXT_texture_shadow_lod : require\n");
     /* the wet look's probe (sun_wet, wst_put: its atomic minimum and store, which need the device's pixel stores) */
+#ifndef __ANDROID__
+    /* Android/Adreno 830: fragment BDA atomics (WetS atomicMin) can hang TBDR; keep probe disabled. */
     if (fragment && !basic && g_prelude_wetp) put(s, "#define WETP 1\nlayout(early_fragment_tests) in;\n");
+#else
+    (void)fragment; (void)basic;
+#endif
     if (basic) {
         put(s, "layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer BasicP { mat4 P; vec4 color; vec4 light; vec4 amb; "
                "vec4 lcol; vec4 fog; vec4 fogc; };\n"
