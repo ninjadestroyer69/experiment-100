@@ -350,8 +350,8 @@ float port_value(PortChoice c) {
 #ifdef RF_ANDROID_VULKAN
     /* Android Vulkan mobile defaults: keep visuals on but avoid desktop-sized perf traps. */
     if (c == PORT_COCKPIT_FACE_MAX_SIZE) v = 256.0f;
-    if (c == PORT_COCKPIT_FACES_CPU) v = 1.0f; /* avoid GPU face render-target stall on Adreno TBDR */
-    if (c == PORT_REARVIEW_TARGET_LIMIT) v = 0.0f; /* keep mirror resolution (512 crushes to 512x32) */
+    if (c == PORT_COCKPIT_FACES_CPU) return 1.0f; /* enforce: avoid GPU face render-target stall on Adreno TBDR */
+    if (c == PORT_REARVIEW_TARGET_LIMIT) return 0.0f; /* enforce: old config 512 crushes mirror to 512x32 */
     if (c == PORT_DYNAMIC_SHADOW_SIZE) v = 2048.0f;
     if (c == PORT_SKY_CLOUD_STEPS) v = 24.0f;
     if (c == PORT_AMBIENT_OCCLUSION) v = 1.0f;

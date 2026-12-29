@@ -1544,19 +1544,48 @@ static int screen_make(int w, int h) {
     return 1;
 }
 
+static float vk_render_scale(void) {
+    static int cached = 0;
+    static float scale = 1.0f;
+    if (!cached) {
+        const char *v =
+#ifdef __ANDROID__
+            pc_setting("RenderScale", "0.60");
+#else
+            pc_setting("RenderScale", "1.0");
+#endif
+        scale = (v && v[0]) ? (float)atof(v) : 1.0f;
+        if (scale < 0.2f) scale = 0.2f;
+        if (scale > 1.0f) scale = 1.0f;
+        cached = 1;
+        pc_log("vulkan: RenderScale=%.2f", (double)scale);
+    }
+    return scale;
+}
+
 /* Between two frames: the screen follows the surface (plat_surface_size: the window's client area in pixels, 0 x 0
    minimised, which keeps the screen as it is); the swapchain is made again with it. */
 static void screen_follow_surface(void) {
-    int w = 0, h = 0;
+    int w = 0, h = 0, rw, rh;
     unsigned n;
+    float rs;
     if (!vk_live()) return; /* the device made again takes the surface's size then */
     n = plat_surface_size(&w, &h);
     if (n == F.surface_n) return;
     F.surface_n = n;
-    if (w <= 0 || h <= 0 || (w == g_t[0].w && h == g_t[0].h)) return;
+    if (w <= 0 || h <= 0) return;
+    rs = vk_render_scale();
+    rw = (int)((float)w * rs + 0.5f) & ~1;
+    rh = (int)((float)h * rs + 0.5f) & ~1;
+    if (rw < 2) rw = 2;
+    if (rh < 2) rh = 2;
+    if (rw == g_t[0].w && rh == g_t[0].h) {
+        if (VC.extent.width != (uint32_t)w || VC.extent.height != (uint32_t)h) VC.stale = 1;
+        return;
+    }
     vkDeviceWaitIdle(VC.device);
     /* the swapchain too, unless the presentation already made it again at this size (out of date) */
-    if (screen_make(w, h) && (VC.extent.width != (uint32_t)w || VC.extent.height != (uint32_t)h)) VC.stale = 1;
+    if (screen_make(rw, rh) && (VC.extent.width != (uint32_t)w || VC.extent.height != (uint32_t)h)) VC.stale = 1;
 }
 
 /* A rectangle of the bound target in OpenGL's terms (from its bottom row for the screen) as Vulkan's (from its top). */
@@ -1869,7 +1898,14 @@ static int vkg_init(void) {
     /* the screen's images, at the surface's size (a window shown minimised: its asked size until it has one) */
     F.surface_n = plat_surface_size(&sw, &sh);
     if (sw <= 0 || sh <= 0) pc_surface_default(&sw, &sh);
-    if (!screen_make(sw, sh)) return 0;
+    {
+        float rs = vk_render_scale();
+        int rw = (int)((float)sw * rs + 0.5f) & ~1;
+        int rh = (int)((float)sh * rs + 0.5f) & ~1;
+        if (rw < 2) rw = 2;
+        if (rh < 2) rh = 2;
+        if (!screen_make(rw, rh)) return 0;
+    }
     frame_open();
     /* OpenGL's first state */
     S.color[0] = S.color[1] = S.color[2] = S.color[3] = 1.0f;
@@ -2139,7 +2175,7 @@ static void vkg_frame_end(int system_dialog) {
         b.dstOffsets[1].x = (int32_t)VC.extent.width;
         b.dstOffsets[1].y = (int32_t)VC.extent.height;
         b.dstOffsets[1].z = 1;
-        vkCmdBlitImage(cb, final, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_NEAREST);
+        vkCmdBlitImage(cb, final, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_LINEAR);
         vk_barrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT, 1, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                    VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE, 0);
     }
@@ -5937,7 +5973,14 @@ static int device_remake(Remade *n) {
         sw = g_t[0].w;
         sh = g_t[0].h;
     }
-    if (!screen_make(sw, sh)) return 0;
+    {
+        float rs = vk_render_scale();
+        int rw = (int)((float)sw * rs + 0.5f) & ~1;
+        int rh = (int)((float)sh * rs + 0.5f) & ~1;
+        if (rw < 2) rw = 2;
+        if (rh < 2) rh = 2;
+        if (!screen_make(rw, rh)) return 0;
+    }
     if (SUN.side > 0 && SUN.n > 0 && !sun_images()) SUN.side = SUN.n = 0;
     for (k = 1; k < TARGETS_MAX; k++) {
         Target *t = &g_t[k];
