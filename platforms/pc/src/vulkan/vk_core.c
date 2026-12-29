@@ -1001,6 +1001,15 @@ static int make_swapchain(void) {
         int tear = VC.fs_mode || VC.tearing;
         VkPresentModeKHR first = tear ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_MAILBOX_KHR;
         VkPresentModeKHR second = tear ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_IMMEDIATE_KHR;
+#ifdef __ANDROID__
+        /*
+         * Android/Adreno stability: prefer FIFO (always supported). MAILBOX/IMMEDIATE produced
+         * repeated VK_ERROR_DEVICE_LOST on frame submission during Vulkan bring-up on Adreno 830.
+         * Keep PC present-mode behavior unchanged.
+         */
+        first = VK_PRESENT_MODE_FIFO_KHR;
+        second = VK_PRESENT_MODE_FIFO_KHR;
+#endif
         for (i = 0; i < nm; i++) {
             if (modes[i] == first) mode = modes[i];
         }

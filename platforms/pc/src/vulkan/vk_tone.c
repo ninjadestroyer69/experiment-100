@@ -952,6 +952,9 @@ static void gpu_free(void) {
     memset(T.import, 0, sizeof(T.import));
     memset(T.post, 0, sizeof(T.post));
     T.vs = T.bake_fs = T.pass_fs = T.import_fs = T.post_fs = 0;
+    T.lut_ready = 0;
+    T.failed = 0;
+    T.post_failed = 0;
 }
 
 void vk_tone_drop(void) {
