@@ -3783,10 +3783,8 @@ void vk_prog_dump(unsigned prog_id) {
     memset(&fs, 0, sizeof(fs));
     vertex_glsl(&p->key, &vs);
     fragment_glsl(&p->key, &fs);
-    pc_log("vulkan: prog dump: id=%d prog=0x%04x mod=%d sky=%u proj=%u shadow=%u light=%u omni=%u wet=%u skin=%u cube_unit=%d vs_words=%u fs_words=%u",
-           p->id, (unsigned)p->key.prog, p->mod, (unsigned)p->key.f.sky, (unsigned)p->key.f.proj, (unsigned)p->key.f.shadow,
-           (unsigned)p->key.f.light, (unsigned)p->key.f.omni, (unsigned)p->key.f.wet, (unsigned)p->key.skin,
-           p->cube_unit, (unsigned)p->vs_words, (unsigned)p->fs_words);
+    pc_log("vulkan: prog dump: id=%d mod=%d skin=%u cube_unit=%d vs_words=%u fs_words=%u",
+           p->id, p->mod, (unsigned)p->key.skin, p->cube_unit, (unsigned)p->vs_words, (unsigned)p->fs_words);
     pc_log("vulkan: prog dump: VS BEGIN (prog %u)\\n%s\\nvulkan: prog dump: VS END (prog %u)", prog_id, vs.p ? vs.p : "", prog_id);
     pc_log("vulkan: prog dump: FS BEGIN (prog %u)\\n%s\\nvulkan: prog dump: FS END (prog %u)", prog_id, fs.p ? fs.p : "", prog_id);
 #ifdef __ANDROID__
