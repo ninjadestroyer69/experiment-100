@@ -75,9 +75,41 @@ static const char *android_gfx_backend_override(void) {
     return NULL;
 }
 
+/* rf_vk_settings.txt: one Key=Value a line, read once, so renderer options change without a rebuild. */
+static const char *android_file_setting(const char *key) {
+    static char text[1024];
+    static char value[64];
+    static int loaded = 0;
+    const char *p;
+    size_t k = strlen(key);
+    if (!loaded) {
+        const char *pd = plat_port_dir();
+        char path[1024];
+        loaded = android_read_setting_file("/sdcard/Android/data/com.mfactor.openrfactor/files/rf_vk_settings.txt", text, sizeof(text));
+        if (!loaded && pd && pd[0]) {
+            snprintf(path, sizeof(path), "%s/rf_vk_settings.txt", pd);
+            if (!android_read_setting_file(path, text, sizeof(text))) text[0] = 0;
+            loaded = 1;
+        }
+    }
+    for (p = text; *p;) {
+        size_t line = strcspn(p, "\r\n");
+        if (line > k && p[k] == '=' && strncmp(p, key, k) == 0) {
+            snprintf(value, sizeof(value), "%.*s", (int)(line - k - 1), p + k + 1);
+            return value;
+        }
+        p += line;
+        p += strspn(p, "\r\n");
+    }
+    return NULL;
+}
+
 /* pc_* symbols expected by reused gfx_pc.c */
 const char *pc_setting(const char *key, const char *def) {
+    const char *over;
     if (!key) return def;
+    over = android_file_setting(key);
+    if (over) return over;
     /* Real Android render path: no forced Headless */
     if (strcmp(key, "Headless") == 0) return "0";
     if (strcmp(key, "Width") == 0) return "1280";

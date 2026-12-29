@@ -79,6 +79,8 @@ void vk_core_fault(void) {
     VkDeviceFaultVendorInfoEXT vend[16];
     VkResult r;
     uint32_t i;
+    if (!VC.fault || !vk_fault_info || !VC.device)
+        pc_log("vulkan: device fault: no report available (VK_EXT_device_fault %s)", VC.fault ? "enabled, not callable" : "not offered");
     if (!VC.fault || !vk_fault_info || !VC.device) return;
     memset(&n, 0, sizeof(n));
     n.sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_COUNTS_EXT;
@@ -686,7 +688,12 @@ static int make_device(void) {
 #ifdef VK_EXT_device_address_binding_report
     VkPhysicalDeviceAddressBindingReportFeaturesEXT have_ab, want_ab;
 #endif
+#ifdef __ANDROID__
+    /* Android: out-of-bounds accesses bounded by default while the device loss is being searched for. */
+    int robust = pc_setting_int("Robustness", 7) & 7, has_r2 = 0;
+#else
     int robust = pc_setting_int("Robustness", 0) & 7, has_r2 = 0;
+#endif
     VkResult r;
     VC.fault = VC.host_import = VC.checkpoints = VC.robust = VC.addr_report = 0;
 #ifdef VK_EXT_device_address_binding_report

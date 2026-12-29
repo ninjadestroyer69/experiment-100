@@ -2051,6 +2051,11 @@ static void vkg_frame_end(int system_dialog) {
        Only a main loop's frame: the game presents its other pictures (loading screens, still pictures) waiting
        (display_swap_may_drop, spec_pc_video 9.9). */
     no_wait = VC.present_fifo && display_swap_may_drop();
+#ifdef __ANDROID__
+    /* One frame in flight: frame_open already waited for the previous one, and fence[1] is never submitted
+       (created unsignalled, it would read VK_NOT_READY for ever and drop every other frame). */
+    no_wait = 0;
+#endif
     if (no_wait && F.presented == F.frame && vkGetFenceStatus(VC.device, F.fence[(F.frame - 1u) % VK_FRAMES]) == VK_NOT_READY) {
         vk_stats.dropped++;
     } else if (VC.test_surface_lost) {
