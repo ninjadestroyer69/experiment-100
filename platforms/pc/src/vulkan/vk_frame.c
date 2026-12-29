@@ -898,6 +898,10 @@ static void rc_setup(void) {
     R.chunk_draws = pc_setting_int("RecordChunk", 64);
     if (R.chunk_draws < 8) R.chunk_draws = 8;
     if (want < 0) want = F.threads > 1 ? 1 : 0; /* measured: one worker gains as much as two or three (§32) */
+#ifdef __ANDROID__
+    /* Android/Adreno stability: avoid secondary command recording during bring-up. */
+    want = 0;
+#endif
     if (want > F.threads - 1) want = F.threads - 1;
     if (want > 0) {
         R.jobs = jobs_create("rfpc_record", want, THREAD_CORE_ANY, 256 * 1024);
