@@ -210,6 +210,39 @@ static const char k_gt7[] =
    block (GradeB: TG_*). */
 static const char k_bake_fs[] =
     "#version 460\n"
+#if defined(__ANDROID__)
+    /*
+     * Android/Adreno compatibility: the PC bake shader uses a BDA buffer reference in push constants (GradeB)
+     * and the full GT7 curve math. Adreno 830 fails vkCreateGraphicsPipelines for that variant with
+     * VK_ERROR_UNKNOWN (-13). This keeps the same PC push-constant layout/inputs (mv) and GT7 curve output,
+     * but removes the unused GradeB buffer reference and grade reads (grade is not active in this Android port
+     * path). PC keeps the original shader below.
+     */
+    "layout(push_constant) uniform PC { mat4 mv; uvec2 gb; } pc;\n"
+    "layout(location = 0) out vec4 outColor;\n"
+    "float srgb_dec(float s) { return s <= 0.04045 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4); }\n"
+    "float srgb_enc(float l) { return l <= 0.0031308 ? 12.92 * l : 1.055 * pow(l, 1.0 / 2.4) - 0.055; }\n"
+    "%s"
+    "void main() {\n"
+    " float lo = pc.mv[0].x, span = pc.mv[0].y, n = pc.mv[0].z, expo = pc.mv[0].w;\n"
+    " ivec2 p = ivec2(gl_FragCoord.xy);\n"
+    " int ni = int(n + 0.5);\n"
+    " int b = p.x / ni;\n"
+    " vec3 u = vec3(float(p.x - b * ni), float(p.y), float(b)) / (n - 1.0);\n"
+    " vec3 s = exp2(lo + u * span);\n"
+    " vec3 l = vec3(srgb_dec(s.r), srgb_dec(s.g), srgb_dec(s.b));\n"
+    " float ly = dot(l, vec3(0.2126, 0.7152, 0.0722)), ch = pc.mv[2].w;\n"
+    " l = max(vec3(ly) + (l - vec3(ly)) * ch, vec3(0.0)) * expo;\n"
+    " vec3 w = vec3(dot(vec3(0.627403896, 0.329283039, 0.043313065), l), dot(vec3(0.069097289, 0.919540395, 0.011362316), l),\n"
+    "               dot(vec3(0.016391439, 0.088013308, 0.895595253), l));\n"
+    " vec3 o = gt7_sdr(w, pc.mv[1].x, pc.mv[1].y, pc.mv[1].z, pc.mv[1].w > 0.5);\n"
+    " vec3 d = vec3(dot(vec3(1.660491, -0.587641, -0.072850), o), dot(vec3(-0.124550, 1.132900, -0.008349), o),\n"
+    "               dot(vec3(-0.018151, -0.100579, 1.118730), o));\n"
+    " d = clamp(d, 0.0, 1.0);\n"
+    " d = vec3(srgb_enc(d.r), srgb_enc(d.g), srgb_enc(d.b));\n"
+    " outColor = vec4(log2(max(d, vec3(exp2(-24.0)))), 1.0);\n"
+    "}\n";
+#else
     "#extension GL_EXT_buffer_reference : require\n"
     "layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer GradeB { vec4 k; vec4 s; vec4 r[16]; };\n"
     "layout(push_constant) uniform PC { mat4 mv; GradeB gb; } pc;\n"
@@ -254,6 +287,7 @@ static const char k_bake_fs[] =
     " if (pc.mv[3].x > 0.5 && pc.gb.k.x > 0.5) { GradeB G = pc.gb; d = vec3(grade_r(G, d.r), grade_r(G, d.g), grade_r(G, d.b)); }\n"
     " outColor = vec4(log2(max(d, vec3(exp2(-24.0)))), 1.0);\n"
     "}\n";
+#endif
 
 /* The pass: the HDR picture (pc.tex[0], read at the pixel) through the table (pc.tex[1]), dithered. Push block
    (VkPush.mv): [0] lo, span, N, and 1 for a view drawn over the page: the page's copy (pc.tex[2]) brought into the
