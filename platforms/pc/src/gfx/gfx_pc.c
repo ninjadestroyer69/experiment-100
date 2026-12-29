@@ -112,12 +112,13 @@ int gfx_init(void) {
     if (!G->init()) {
         if (G == &gfx_null_backend) return 0;
 #ifdef RF_ANDROID_VULKAN
-        /* Experimental Android Vulkan: fall back to GLES instead of bricking the app. */
         if (G == &gfx_vk_backend) {
-            pc_log("gfx: Vulkan backend init failed; falling back to GLES");
-            G = &gfx_gles_backend;
-            pc_log("gfx: backend '%s' (fallback)", G->name ? G->name : "?");
-            if (G->init()) return 1;
+            /* Experimental Android Vulkan: do not attempt an automatic GLES fallback here.
+               The Vulkan path may have partially initialized and/or created a Vulkan-flagged
+               SDL window; destroying it safely across backends is not guaranteed.
+               GLES remains the default unless Vulkan is explicitly requested. */
+            pc_log("gfx: Vulkan backend init failed (experimental Android Vulkan path). "
+                   "No automatic GLES fallback after Vulkan init attempt; set RF_GFX_BACKEND=gles or unset RF_VULKAN.");
         }
 #endif
         pc_fatal("Open-rFactor", "Renderer could not be initialised (see run/log.txt).");

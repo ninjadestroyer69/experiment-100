@@ -5,6 +5,9 @@
 #include <string.h>
 #include <stdarg.h>
 #include <stdlib.h>
+#ifdef RF_ANDROID_VULKAN
+#include <SDL3/SDL_vulkan.h>
+#endif
 
 /* Task 011: Android uses a real GLES diagnostic backend (gfx_gles_android.c).
  * Do NOT force Headless=1 and do NOT alias vk backend to null here.
@@ -45,7 +48,43 @@ void pc_surface_default(int *w, int *h) { if(w)*w=1280; if(h)*h=720; }
 int pc_test_run(void) { return 0; }
 int pc_dedicated(void) { return 0; }
 int pc_window_exclusive(void) { return 0; }
-struct SDL_Window *pc_window_open(void) { return android_window(); }
+struct SDL_Window *pc_window_open(void) {
+    SDL_Window *w = android_window();
+    if (w) return w;
+    /* Phase 8: experimental Vulkan path needs an SDL window created with VULKAN flag.
+       GLES backend creates its own GL window; this path is used by the Vulkan backend. */
+#ifdef RF_ANDROID_VULKAN
+    {
+        if (!SDL_Vulkan_LoadLibrary(NULL)) {
+            pc_log("rfpc: SDL_Vulkan_LoadLibrary failed: %s", SDL_GetError());
+            /* continue: SDL_Vulkan_GetVkGetInstanceProcAddr may still work */
+        }
+        SDL_PropertiesID props = SDL_CreateProperties();
+        SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Open-rFactor");
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, 1280);
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, 720);
+        SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_VULKAN_BOOLEAN, 1);
+        SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, 1);
+        SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, 1);
+        w = SDL_CreateWindowWithProperties(props);
+        SDL_DestroyProperties(props);
+        if (!w) {
+            pc_log("rfpc: SDL_CreateWindowWithProperties(Vulkan) failed: %s", SDL_GetError());
+            /* fallback: try simple create */
+            w = SDL_CreateWindow("Open-rFactor", 1280, 720, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_FULLSCREEN);
+        }
+        if (w) {
+            android_set_window(w);
+            pc_log("rfpc: created Android Vulkan window (%p)", (void *)w);
+        } else {
+            pc_log("rfpc: failed to create Android Vulkan window: %s", SDL_GetError());
+        }
+        return w;
+    }
+#else
+    return android_window();
+#endif
+}
 struct SDL_Window *pc_window(void) { return android_window(); }
 int pc_window_windowed(void) { return 0; }
 int pc_quit_requested(void) { return 0; }

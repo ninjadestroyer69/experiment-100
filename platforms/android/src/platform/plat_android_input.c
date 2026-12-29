@@ -108,6 +108,8 @@ static void overlay_cancel(void) {}
 #endif
 
 SDL_Window *android_window(void) { return g_win; }
+void android_set_window(SDL_Window *win) { g_win = win; if (g_win) SDL_GetWindowSizeInPixels(g_win, &g_w, &g_h); }
+void android_window_destroy(void) { if (g_win) { SDL_DestroyWindow(g_win); g_win = NULL; } }
 
 #ifdef __ANDROID__
 /* TASK035: the on-screen controls call these (MFactorActivity native methods). */

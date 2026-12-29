@@ -17,6 +17,8 @@ void android_paths_init(void);
 void android_fs_init(void);
 
 SDL_Window *android_window(void);
+void android_set_window(SDL_Window *win);
+void android_window_destroy(void);
 void android_input_init(void);
 void android_input_pump(void);
 void android_audio_shutdown(void);
