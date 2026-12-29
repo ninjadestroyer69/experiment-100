@@ -1065,6 +1065,11 @@ static void frame_open(void) {
     /* the device lost: nothing is recorded until it is made again (the frame's end) */
     if (F.open || !F.ready || !vk_live()) return;
     s = F.slot;
+#ifdef __ANDROID__
+    /* Android/Adreno stability: serialize to one in-flight frame (slot 0) during bring-up. */
+    s = 0;
+    F.slot = 0;
+#endif
     if (F.submitted[s]) {
         /* the processor waits for the card here when the card sets the pace (the "perf" lines' wait) */
         uint64_t t0 = thread_now_us();
@@ -1981,6 +1986,9 @@ static void frame_advance(void) {
     F.upload = F.draw = 0;
     F.frame++;
     F.slot = (int)(F.frame % VK_FRAMES);
+#ifdef __ANDROID__
+    F.slot = 0;
+#endif
     vk_stats.frames++;
 }
 
