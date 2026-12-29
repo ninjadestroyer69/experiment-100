@@ -351,10 +351,13 @@ float port_value(PortChoice c) {
     /* Android Vulkan mobile defaults: keep visuals on but avoid desktop-sized perf traps. */
     if (c == PORT_COCKPIT_FACE_MAX_SIZE) v = 256.0f;
     if (c == PORT_COCKPIT_FACES_CPU) return 1.0f; /* enforce: avoid GPU face render-target stall on Adreno TBDR */
-    if (c == PORT_REARVIEW_TARGET_LIMIT) return 0.0f; /* enforce: old config 512 crushes mirror to 512x32 */
+    if (c == PORT_REARVIEW_TARGET_LIMIT) v = 1024.0f; /* sharp but cheaper than 2048; avoids 512x32 */
     if (c == PORT_DYNAMIC_SHADOW_SIZE) v = 2048.0f;
     if (c == PORT_SKY_CLOUD_STEPS) v = 24.0f;
     if (c == PORT_AMBIENT_OCCLUSION) v = 1.0f;
+    if (c == PORT_RAIN_SPLASH_BUDGET) v = 400.0f;
+    if (c == PORT_SPRAY_DROPS) v = 2000.0f;
+    if (c == PORT_RAIN_CAR_SHELTER) v = 24.0f;
 #endif
 #endif
     return settings_value(k_port[c].key, v);

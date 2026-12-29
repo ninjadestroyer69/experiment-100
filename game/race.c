@@ -14074,6 +14074,12 @@ static void view_axes(const float eye[3], const float target[3], const float *up
    Rearview Cull. The other cars are culled against the mirror's camera. */
 static void mirror_exec(void) {
     GlTarget *t = g_dp.mirror_t;
+#if defined(__ANDROID__) && defined(RF_ANDROID_VULKAN)
+    {
+        static unsigned s_mirror_frame;
+        if ((++s_mirror_frame % 2u) != 0u) return; /* 30Hz mirror update on mobile */
+    }
+#endif
     /* the "perf" lines' zone of the rear view (gfx_gpu_zone; its sky the sky's) */
     int zone = gfx_gpu_zone(GFX_ZONE_MIRROR);
     glview_target_bind(t, 0);
