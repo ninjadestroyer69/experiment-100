@@ -3684,6 +3684,7 @@ void vk_frame_checkpoints(void) {
                        (unsigned)m->prog, (unsigned)m->mod, m->what, m->car, m->clock, (unsigned)m->badmap);
                 pc_log("vulkan: breadcrumb mark #%llu maps: %s %s %s %s %s %s %s %s", (unsigned long long)last,
                        names[0], names[1], names[2], names[3], names[4], names[5], names[6], names[7]);
+                vk_prog_dump((unsigned)m->prog);
             } else {
                 pc_log("vulkan: breadcrumb: no matching mark in ring for seq=%llu (ring size %u)", (unsigned long long)last, (unsigned)CK_RING);
             }

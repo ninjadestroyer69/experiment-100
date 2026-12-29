@@ -3762,6 +3762,43 @@ static void prog_free_gpu(void) {
     g_layout = 0;
 }
 
+static void dump_write_file(const char *path, const char *src) {
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    fputs(src ? src : "", f);
+    fclose(f);
+}
+
+void vk_prog_dump(unsigned prog_id) {
+    GfxProg *p = 0;
+    Src vs, fs;
+    int i;
+    if (prog_id < 1 || prog_id > (unsigned)g_nprogs) {
+        pc_log("vulkan: prog dump: prog %u out of range (nprogs=%d)", prog_id, g_nprogs);
+        return;
+    }
+    p = g_progs[prog_id - 1];
+    if (!p) { pc_log("vulkan: prog dump: prog %u missing", prog_id); return; }
+    memset(&vs, 0, sizeof(vs));
+    memset(&fs, 0, sizeof(fs));
+    vertex_glsl(&p->key, &vs);
+    fragment_glsl(&p->key, &fs);
+    pc_log("vulkan: prog dump: id=%d prog=0x%04x mod=%d sky=%u proj=%u shadow=%u light=%u omni=%u wet=%u skin=%u cube_unit=%d vs_words=%u fs_words=%u",
+           p->id, (unsigned)p->key.prog, p->mod, (unsigned)p->key.f.sky, (unsigned)p->key.f.proj, (unsigned)p->key.f.shadow,
+           (unsigned)p->key.f.light, (unsigned)p->key.f.omni, (unsigned)p->key.f.wet, (unsigned)p->key.skin,
+           p->cube_unit, (unsigned)p->vs_words, (unsigned)p->fs_words);
+    pc_log("vulkan: prog dump: VS BEGIN (prog %u)\\n%s\\nvulkan: prog dump: VS END (prog %u)", prog_id, vs.p ? vs.p : "", prog_id);
+    pc_log("vulkan: prog dump: FS BEGIN (prog %u)\\n%s\\nvulkan: prog dump: FS END (prog %u)", prog_id, fs.p ? fs.p : "", prog_id);
+#ifdef __ANDROID__
+    dump_write_file("/sdcard/Download/Open-rFactor/prog_crash.vert.glsl", vs.p);
+    dump_write_file("/sdcard/Download/Open-rFactor/prog_crash.frag.glsl", fs.p);
+    dump_write_file("/data/data/com.mfactor.openrfactor/files/.openrfactor/prog_crash.vert.glsl", vs.p);
+    dump_write_file("/data/data/com.mfactor.openrfactor/files/.openrfactor/prog_crash.frag.glsl", fs.p);
+#endif
+    free(vs.p);
+    free(fs.p);
+}
+
 void vk_prog_shutdown(void) {
     int i, v;
     bg_stop();

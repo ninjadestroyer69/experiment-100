@@ -392,6 +392,7 @@ GfxProg *vk_prog_at(int i);
 /* The programs registered now (vk_prog_count is the registry's length: a number given back leaves a hole). */
 int vk_prog_alive(void);
 VkPipelineLayout vk_prog_layout(void);
+void vk_prog_dump(unsigned prog_id);
 /* The GLSL of the sun's block (SunP: game/gfx.h GfxSunShadow as vk_frame.c writes it), for the programs of the sky's
    effects (vk_post.c). */
 const char *vk_prog_sun_block(void);
