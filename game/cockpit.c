@@ -2943,6 +2943,15 @@ void cockpit_render(int inside) {
     uint64_t t0 = glview_now();
     int i, opened = 0;
     g_inside = inside;
+#if defined(__ANDROID__) && defined(RF_ANDROID_VULKAN)
+    /* Android Vulkan: cockpit face updates/flushes are expensive on Adreno TBDR.
+       Skip entirely outside cockpit view; throttle in cockpit view. */
+    if (!inside) return;
+    {
+        static unsigned s_face_frame;
+        if ((++s_face_frame % 3u) != 0u) return;
+    }
+#endif
     if (gfx_targets_epoch() != targets_epoch) {
         /* The targets' pictures lost (the PC's device made again: cleared): every face the GPU draws is drawn whole
            again, as the game draws them every frame; else a readout whose value stays (the place, the gear) stays
