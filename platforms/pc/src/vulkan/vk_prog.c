@@ -2340,6 +2340,8 @@ static void fragment_glsl(const GfxProgDesc *k, Src *s) {
     }
     put(s, " o.rgb = mix(pc.fp.fogc.rgb, o.rgb, vN.w);\n"
            " o = o * pc.mp.tint;\n");
+    /* Additive/alpha FX (BACKFIRE/RAINGLOW/Special FX): transparent texels must not carry fogged RGB. */
+    put(s, " if (o.a <= 0.001) o.rgb = vec3(0.0);\n");
     if (k->test) put(s, " if (o.a < pc.mp.kr.y) discard;\n");
     /* (~Tone Mapping: the store dither of the HDR picture, vk_tone.c) */
     if (g_hdr_text) put(s, " o.rgb = rfv_hdr_dither(o.rgb);\n");
@@ -2386,6 +2388,7 @@ static void basic_fragment_glsl(Src *s) {
            " (f == 5 && c.a != r) || (f == 6 && c.a >= r);\n"
            " if (!pass) discard;\n"
            " if (pc.bp.fog.w > 0.5) c.rgb = mix(pc.bp.fogc.rgb, c.rgb, vFog);\n"
+           " if (c.a <= 0.001) c.rgb = vec3(0.0);\n" /* additive FX transparent texels must not carry fog */
            " outColor = c;\n"
            "}\n");
 }
