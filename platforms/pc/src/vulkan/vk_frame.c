@@ -1724,6 +1724,14 @@ static void begin_rendering(VkCommandBuffer cb, int target, int clear, VkRenderi
     ca.loadOp = (clear & 1) ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
     ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     ca.clearValue.color.float32[3] = 1.0f;
+#ifdef __ANDROID__
+    /* World/mirror RT: horizon fallback instead of black gaps when scissored clear doesn't cover full target. */
+    if (target != 0) {
+        ca.clearValue.color.float32[0] = 0.66f;
+        ca.clearValue.color.float32[1] = 0.74f;
+        ca.clearValue.color.float32[2] = 0.82f;
+    }
+#endif
     memset(&da, 0, sizeof(da));
     da.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
     da.imageView = t->dview;
