@@ -612,6 +612,10 @@ static void test_commands(void) {
 
 /* ---- events ---- */
 
+#if defined(__ANDROID__) && defined(RF_ANDROID_VULKAN)
+void vk_core_set_backgrounded(int v);
+#endif
+
 static void pump(void) {
     SDL_Event ev;
     SDL_WindowID id = g_window ? SDL_GetWindowID(g_window) : 0;
@@ -622,10 +626,46 @@ static void pump(void) {
             if (g_close_hold) g_close_asked = 1;
             else g_quit = 1;
             break;
+#ifdef __ANDROID__
+        case SDL_EVENT_WILL_ENTER_BACKGROUND:
+        case SDL_EVENT_DID_ENTER_BACKGROUND:
+#ifdef RF_ANDROID_VULKAN
+            vk_core_set_backgrounded(1);
+#endif
+            break;
+        case SDL_EVENT_WILL_ENTER_FOREGROUND:
+        case SDL_EVENT_DID_ENTER_FOREGROUND:
+#ifdef RF_ANDROID_VULKAN
+            vk_core_set_backgrounded(0);
+#endif
+            surface_check();
+            break;
+#endif
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         case SDL_EVENT_WINDOW_MINIMIZED:
         case SDL_EVENT_WINDOW_RESTORED:
+#ifdef __ANDROID__
+#ifdef RF_ANDROID_VULKAN
+            if (ev.type == SDL_EVENT_WINDOW_MINIMIZED) vk_core_set_backgrounded(1);
+            else if (ev.type == SDL_EVENT_WINDOW_RESTORED) vk_core_set_backgrounded(0);
+#endif
+#endif
             surface_check();
+            break;
+        case SDL_EVENT_WINDOW_SHOWN:
+#ifdef __ANDROID__
+#ifdef RF_ANDROID_VULKAN
+            vk_core_set_backgrounded(0);
+#endif
+#endif
+            surface_check();
+            break;
+        case SDL_EVENT_WINDOW_HIDDEN:
+#ifdef __ANDROID__
+#ifdef RF_ANDROID_VULKAN
+            vk_core_set_backgrounded(1);
+#endif
+#endif
             break;
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
             g_focus = 1;

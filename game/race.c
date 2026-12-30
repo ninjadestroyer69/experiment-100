@@ -14032,6 +14032,24 @@ static void mirror_prepare(int cam) {
         was_on = 0;
         return;
     }
+#if defined(__ANDROID__) && defined(RF_ANDROID_VULKAN)
+    /* Skip mirror RT when not visible: cockpit needs physical mirror; other views only when virtual mirror is shown. */
+    {
+        int rv = (int)settings_value("Rearview", 1.0f);
+        int vehicle = !g_spectator && g_camera != CAM_TRACKSIDE;
+        int monitor = (g_monitor != 0);
+        int seen = cam == CAM_NOSE || cam == CAM_TV_COCKPIT ||
+                   (cam == CAM_SWINGMAN && settings_value("Allow Rearview In Swingman", 0.0f) != 0.0f) ||
+                   (cam == CAM_COCKPIT && settings_value("Virtual Rearview In Cockpit", 0.0f) != 0.0f);
+        int want_virtual = vehicle && seen && rv >= 1 && rv <= 3 && !g_rear_look && !monitor;
+        int cockpit_physical = (cam == CAM_COCKPIT);
+        if (!cockpit_physical && !want_virtual) {
+            if (was_on) cockpit_mirror_off();
+            was_on = 0;
+            return;
+        }
+    }
+#endif
     was_on = 1;
     if (track_gpu_test() & 2) return; /* ~GPU Test (or its cycle) of the last 3D picture */
     if (!cockpit_mirror(&t, local)) return;

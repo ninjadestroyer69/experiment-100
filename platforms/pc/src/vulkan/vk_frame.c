@@ -1550,7 +1550,7 @@ static float vk_render_scale(void) {
     if (!cached) {
         const char *v =
 #ifdef __ANDROID__
-            pc_setting("RenderScale", "0.70");
+            pc_setting("RenderScale", "0.50");
 #else
             pc_setting("RenderScale", "1.0");
 #endif
@@ -1899,7 +1899,7 @@ static int vkg_init(void) {
     F.zone_every = pc_setting_int("ZoneEveryFrame", 0) != 0;
     /* the main view's depth prepass (PRE): DepthPrepass=0 none (a test) */
 #ifdef __ANDROID__
-    PRE.on = pc_setting_int("DepthPrepass", 0) != 0; /* Adreno TBDR has LRZ; prepass adds draw overhead */
+    PRE.on = 0; /* Adreno TBDR has hardware LRZ; skip redundant depth prepass on Android Vulkan */
 #else
     PRE.on = pc_setting_int("DepthPrepass", 1) != 0;
 #endif
@@ -2092,6 +2092,13 @@ static void vkg_frame_end(int system_dialog) {
     int no_wait, minimised = 0;
     (void)system_dialog;
     if (!F.ready) return;
+#ifdef __ANDROID__
+    if (!vk_core_window_renderable()) {
+        /* App backgrounded/minimized: avoid SDL_Vulkan_CreateSurface/present on destroyed surface. */
+        frame_advance();
+        return;
+    }
+#endif
     capture_poll();
     if (!vk_live()) {
         /* The device lost (during this frame or before): nothing is shown, the screen keeps its last picture and the

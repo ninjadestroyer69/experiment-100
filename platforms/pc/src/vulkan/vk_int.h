@@ -165,6 +165,9 @@ void vk_core_drop(void);
 int vk_core_remake(void);
 /* VK_ERROR_SURFACE_LOST_KHR: the surface and the swapchain made again on the same device (0: not yet). */
 int vk_core_surface_remake(void);
+void vk_core_set_backgrounded(int v);
+int vk_core_backgrounded(void);
+int vk_core_window_renderable(void);
 /* The depth format has a stencil (D24S8): its aspects. */
 int vk_depth_has_stencil(void);
 void vk_core_shutdown(void);

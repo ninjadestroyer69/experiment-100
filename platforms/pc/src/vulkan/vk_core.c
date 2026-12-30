@@ -1127,6 +1127,19 @@ int vk_core_swapchain_ready(void) {
 
 /* What vk_core_init was asked, for a device made again. */
 static int g_validation_asked;
+static int g_app_backgrounded;
+
+void vk_core_set_backgrounded(int v) { g_app_backgrounded = v ? 1 : 0; }
+int vk_core_backgrounded(void) { return g_app_backgrounded; }
+
+int vk_core_window_renderable(void) {
+    Uint32 f;
+    if (g_app_backgrounded) return 0;
+    if (!VC.window) return 0;
+    f = SDL_GetWindowFlags(VC.window);
+    if (f & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) return 0;
+    return 1;
+}
 
 /* Instance, surface, GPU, device, samples, swapchain (vk_core_init, and again after a loss: vk_core_remake). */
 static int core_make(int validation, int fsaa) {
@@ -1262,6 +1275,7 @@ int vk_core_surface_remake(void) {
     VkBool32 present = VK_FALSE;
     int w = 0, h = 0;
     if (!VC.device || !VC.instance || !VC.gpu || !VC.window) return 0;
+    if (!vk_core_window_renderable()) return 0;
     SDL_GetWindowSizeInPixels(VC.window, &w, &h);
     if (w <= 0 || h <= 0) return 0; /* Android pause/minimize: wait for valid surface */
     vkDeviceWaitIdle(VC.device);

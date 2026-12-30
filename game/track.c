@@ -7801,9 +7801,15 @@ static void parse_scn_text(const char *text, ScnRead *rd) {
                 if (rear) {
                     g_rear_near = v[0];
                     g_rear_far = v[1];
+#if defined(__ANDROID__) && defined(RF_ANDROID_VULKAN)
+                    if (g_rear_far < 1500.0f) g_rear_far = 1500.0f;
+#endif
                 } else if (!rd->view_done) {
                     g_scene.near_plane = v[0];
                     g_scene.far_plane = v[1];
+#if defined(__ANDROID__) && defined(RF_ANDROID_VULKAN)
+                    if (g_scene.far_plane < 5000.0f) g_scene.far_plane = 5000.0f;
+#endif
                 }
             }
             /* Clear and Color (spec_scene_reflets 8, sub_5DE600, sub_5FF900). */
@@ -7820,7 +7826,12 @@ static void parse_scn_text(const char *text, ScnRead *rd) {
             /* The view MAINVIEW's ClipPlanes, its block's last such line (sub_5DE600): the far plane CamMan::Init puts
                into every vehicle camera (sub_475FD0, sub_434370; spec_reglages 4.1). */
             float v[2];
-            if (scn_floats(p, "ClipPlanes", v, 2) == 2) g_main_view_far = v[1];
+            if (scn_floats(p, "ClipPlanes", v, 2) == 2) {
+                g_main_view_far = v[1];
+#if defined(__ANDROID__) && defined(RF_ANDROID_VULKAN)
+                if (g_main_view_far < 5000.0f) g_main_view_far = 5000.0f;
+#endif
+            }
         }
         if (top && top->kind == 3) {
             /* Every light of the scene (spec_eclairage 1.1). */
@@ -11448,6 +11459,9 @@ void track_set_mirror_lens(float fov_x, float fov_y, float near_plane, float far
     g_lens_fov = fov_y;
     g_lens_near = near_plane > 0 ? near_plane : g_rear_near;
     g_lens_far = far_plane > 800.0f ? far_plane : 800.0f;
+#if defined(__ANDROID__) && defined(RF_ANDROID_VULKAN)
+    if (g_lens_far < 1500.0f) g_lens_far = 1500.0f;
+#endif
 #if !MIRROR_LOD_MATCH
     g_lod_mul = 4.0f; /* rear view LOD scale 0.5 */
 #endif
