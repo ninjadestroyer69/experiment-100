@@ -1890,7 +1890,11 @@ static int vkg_init(void) {
        in 250 ms: docs/PORTING_PC.md 43). */
     F.zone_every = pc_setting_int("ZoneEveryFrame", 0) != 0;
     /* the main view's depth prepass (PRE): DepthPrepass=0 none (a test) */
+#ifdef __ANDROID__
+    PRE.on = pc_setting_int("DepthPrepass", 0) != 0; /* Adreno TBDR has LRZ; prepass adds draw overhead */
+#else
     PRE.on = pc_setting_int("DepthPrepass", 1) != 0;
+#endif
     if (F.zone_every) pc_log("vulkan: ZoneEveryFrame 1: every frame timed by zone (a test)");
     F.ready = 1;
     /* ~Tone Mapping read before the screen is made (its HDR picture, vk_tone.c) */

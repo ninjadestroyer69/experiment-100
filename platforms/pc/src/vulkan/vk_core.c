@@ -1260,7 +1260,10 @@ int vk_core_remake(void) {
 
 int vk_core_surface_remake(void) {
     VkBool32 present = VK_FALSE;
+    int w = 0, h = 0;
     if (!VC.device || !VC.instance || !VC.gpu || !VC.window) return 0;
+    SDL_GetWindowSizeInPixels(VC.window, &w, &h);
+    if (w <= 0 || h <= 0) return 0; /* Android pause/minimize: wait for valid surface */
     vkDeviceWaitIdle(VC.device);
     drop_swapchain_semaphores();
     if (VC.swapchain) vkDestroySwapchainKHR(VC.device, VC.swapchain, 0);
