@@ -133,7 +133,7 @@ void display_plr_keys(void) {
     g_keys.inactive_sleep = plr_int("Inactive Sleep Time", 25, -1, 250);
     g_keys.sky_update_frames = plr_int("Sky Update Frames", 150, 1, INT_MAX);
 #if defined(__ANDROID__) && defined(RF_ANDROID_VULKAN)
-    g_keys.shadow_updates = plr_int("Shadow Updates", 2, 0, INT_MAX);
+    g_keys.shadow_updates = plr_int("Shadow Updates", 1, 0, INT_MAX);
 #else
     g_keys.shadow_updates = plr_int("Shadow Updates", 8, 0, INT_MAX);
 #endif
@@ -156,8 +156,13 @@ void display_load(const char *root, void (*log)(const char *line)) {
     if (root && rfm_config_value(root, "VideoGUID", 0, g_keys.video_guid, sizeof(g_keys.video_guid))) found = 1;
     config_pair(root, "MinimumVidRes", g_keys.min_res, &found);
     config_pair(root, "MaximumVidRes", g_keys.max_res, &found);
+#if defined(__ANDROID__) && defined(RF_ANDROID_VULKAN)
+    g_keys.obj_detail = config_int(root, "ObjDetail", 3, &found);
+    g_keys.tex_detail = config_int(root, "TexDetail", 3, &found);
+#else
     g_keys.obj_detail = config_int(root, "ObjDetail", 1, &found);
     g_keys.tex_detail = config_int(root, "TexDetail", 1, &found);
+#endif
     g_keys.config_read = found;
     display_plr_keys();
     g_zone_ok = 0;
@@ -495,7 +500,7 @@ static int g_scene_frame, g_sky_count, g_sun_signal, g_shadow_budget = -1, g_sky
 void display_scene_start(void) {
     g_sky_n = plr_int("Sky Update Frames", 150, 1, INT_MAX);
 #if defined(__ANDROID__) && defined(RF_ANDROID_VULKAN)
-    g_shadow_n = plr_int("Shadow Updates", 2, 0, INT_MAX);
+    g_shadow_n = plr_int("Shadow Updates", 1, 0, INT_MAX);
 #else
     g_shadow_n = plr_int("Shadow Updates", 8, 0, INT_MAX);
 #endif

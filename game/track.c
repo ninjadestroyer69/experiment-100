@@ -15231,7 +15231,12 @@ static void sky_draw_class(int cls, DrawState *st) {
         int bc = order_class(b);
         if ((cls == ORD_OPAQUE ? bc != ORD_OPAQUE && bc != ORD_TESTED : bc != cls) || lot_off(b)) continue;
         if ((g_dyn_sky || g_lite_now) && b->sky_dome) continue;
+#ifdef __ANDROID__
+        /* Keep non-dome non-cloud SKYBOXI horizon meshes (distant mountains) under dynamic sky. */
+        if (g_dyn_sky && !b->sky_dome && b->cloud) continue;
+#else
         if (g_dyn_sky && !b->sky_dome) continue;
+#endif
         if ((g_sky_test_hide & 1) && !b->sky_dome) continue;
         if (b->sky_follow != last) {
             float m[16], ffp[16];

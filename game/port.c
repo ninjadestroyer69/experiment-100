@@ -355,8 +355,9 @@ float port_value(PortChoice c) {
     if (c == PORT_COCKPIT_FACE_MAX_SIZE) v = 256.0f;
     if (c == PORT_COCKPIT_FACES_CPU) return 1.0f; /* enforce: avoid GPU face render-target stall on Adreno TBDR */
     if (c == PORT_REARVIEW_TARGET_LIMIT) v = 1024.0f; /* sharp but cheaper than 2048; avoids 512x32 */
-    if (c == PORT_DYNAMIC_SHADOW_SIZE) v = 2048.0f;
-    if (c == PORT_SKY_CLOUD_STEPS) v = 24.0f;
+    if (c == PORT_DYNAMIC_SHADOW_SIZE) v = 1024.0f;
+    if (c == PORT_SKY_CLOUD_STEPS) v = 16.0f;
+    if (c == PORT_TRUE_CLOUD_SHADOWS) v = 0.0f;
     if (c == PORT_AMBIENT_OCCLUSION) v = 1.0f;
     if (c == PORT_RAIN_SPLASHES) v = 0.0f;      /* heavy CPU/GPU on mobile */
     if (c == PORT_RAIN_SPLASH_BUDGET) v = 100.0f;
