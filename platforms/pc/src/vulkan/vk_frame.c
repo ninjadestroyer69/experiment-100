@@ -1550,7 +1550,7 @@ static float vk_render_scale(void) {
     if (!cached) {
         const char *v =
 #ifdef __ANDROID__
-            pc_setting("RenderScale", "0.75");
+            pc_setting("RenderScale", "0.70");
 #else
             pc_setting("RenderScale", "1.0");
 #endif
