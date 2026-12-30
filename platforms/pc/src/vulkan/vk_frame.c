@@ -3350,8 +3350,8 @@ static void set_dynamic(void) {
     {
         int cull = S.st.cull;
 #ifdef __ANDROID__
-        /* Mirror view: disable cull to avoid mirrored winding/backface artifacts. */
-        if (S.front_flip) cull = 0;
+        /* GLES parity: winding is D3D's; culling can hide models (and mirror RT/front-flip is ambiguous). */
+        cull = 0;
 #endif
         if (C.cull != cull) {
             int v = cull != 0;
