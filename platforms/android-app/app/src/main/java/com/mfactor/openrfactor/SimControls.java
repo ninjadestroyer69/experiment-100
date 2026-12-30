@@ -14,6 +14,7 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
+import android.view.Surface;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.Toast;
@@ -106,20 +107,34 @@ final class SimControls {
             if (steerMode() != 2) return;
             float angleDeg;
             int type = event.sensor.getType();
+            int rotation = Surface.ROTATION_0;
+            try { rotation = act.getWindowManager().getDefaultDisplay().getRotation(); } catch (Exception ignored) {}
             if ((type == Sensor.TYPE_GAME_ROTATION_VECTOR || type == Sensor.TYPE_ROTATION_VECTOR)
                     && event.values.length >= 3) {
                 float[] R = new float[9];
                 SensorManager.getRotationMatrixFromVector(R, event.values);
                 float[] remap = new float[9];
-                SensorManager.remapCoordinateSystem(R, SensorManager.AXIS_Y, SensorManager.AXIS_MINUS_X, remap);
+                int axisX = SensorManager.AXIS_X, axisY = SensorManager.AXIS_Y;
+                switch (rotation) {
+                    case Surface.ROTATION_90:  axisX = SensorManager.AXIS_Y; axisY = SensorManager.AXIS_MINUS_X; break;
+                    case Surface.ROTATION_180: axisX = SensorManager.AXIS_MINUS_X; axisY = SensorManager.AXIS_MINUS_Y; break;
+                    case Surface.ROTATION_270: axisX = SensorManager.AXIS_MINUS_Y; axisY = SensorManager.AXIS_X; break;
+                    default: break;
+                }
+                SensorManager.remapCoordinateSystem(R, axisX, axisY, remap);
                 float[] ori = new float[3];
                 SensorManager.getOrientation(remap, ori);
-                angleDeg = (float) Math.toDegrees(ori[1]); /* roll in landscape */
+                angleDeg = (float) Math.toDegrees(ori[2]); /* roll = steering tilt */
             } else {
                 float gx = event.values.length > 0 ? event.values[0] : 0f;
                 float gy = event.values.length > 1 ? event.values[1] : 0f;
-                float gz = event.values.length > 2 ? event.values[2] : 0f;
-                angleDeg = (float) Math.toDegrees(Math.atan2(gx, Math.sqrt(gy * gy + gz * gz)));
+                float gz = event.values.length > 2 ? event.values[2] : 9.8f;
+                switch (rotation) {
+                    case Surface.ROTATION_90:  angleDeg = (float) Math.toDegrees(Math.atan2(-gy, Math.abs(gz))); break;
+                    case Surface.ROTATION_180: angleDeg = (float) Math.toDegrees(Math.atan2(-gx, Math.abs(gz))); break;
+                    case Surface.ROTATION_270: angleDeg = (float) Math.toDegrees(Math.atan2(gy, Math.abs(gz))); break;
+                    default: angleDeg = (float) Math.toDegrees(Math.atan2(gx, Math.abs(gz))); break;
+                }
             }
             float norm = (angleDeg / 25.0f) * gyroSensitivity();
             if (Math.abs(norm) < 0.04f) norm = 0f;
