@@ -2648,9 +2648,21 @@ static void vkg_clear(unsigned what, const float rgba[4]) {
     cr.layerCount = 1;
     if (!cr.rect.extent.width || !cr.rect.extent.height) return;
     if (what & GFX_CLEAR_COLOR) {
+        const float *cc = rgba;
+#ifdef __ANDROID__
+        float c[4];
+        if (rgba) {
+            memcpy(c, rgba, sizeof(c));
+            /* Soften bright cyan 3D clear color so gaps under sky match horizon haze (GLES fix parity). */
+            if (c[2] > 0.60f && c[1] > 0.40f && c[0] < 0.50f) {
+                c[0] = 0.66f; c[1] = 0.74f; c[2] = 0.82f;
+            }
+            cc = c;
+        }
+#endif
         memset(&a[n], 0, sizeof(a[n]));
         a[n].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        if (rgba) memcpy(a[n].clearValue.color.float32, rgba, 4 * sizeof(float));
+        if (cc) memcpy(a[n].clearValue.color.float32, cc, 4 * sizeof(float));
         n++;
     }
     if ((what & GFX_CLEAR_DEPTH) && g_t[F.cur].depth) {
