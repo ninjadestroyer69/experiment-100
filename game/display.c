@@ -132,7 +132,11 @@ void display_plr_keys(void) {
     g_keys.active_sleep = plr_int("Active Sleep Time", -1, -1, 25);
     g_keys.inactive_sleep = plr_int("Inactive Sleep Time", 25, -1, 250);
     g_keys.sky_update_frames = plr_int("Sky Update Frames", 150, 1, INT_MAX);
+#if defined(__ANDROID__) && defined(RF_ANDROID_VULKAN)
+    g_keys.shadow_updates = plr_int("Shadow Updates", 2, 0, INT_MAX);
+#else
     g_keys.shadow_updates = plr_int("Shadow Updates", 8, 0, INT_MAX);
+#endif
     g_keys.vertical_fov = display_vfov_rule(fov, fov);
     g_keys.low_detail_ui = plr_int("Low Detail UI", 0, 0, 1);
 }
@@ -490,7 +494,11 @@ static int g_scene_frame, g_sky_count, g_sun_signal, g_shadow_budget = -1, g_sky
 
 void display_scene_start(void) {
     g_sky_n = plr_int("Sky Update Frames", 150, 1, INT_MAX);
+#if defined(__ANDROID__) && defined(RF_ANDROID_VULKAN)
+    g_shadow_n = plr_int("Shadow Updates", 2, 0, INT_MAX);
+#else
     g_shadow_n = plr_int("Shadow Updates", 8, 0, INT_MAX);
+#endif
     g_scene_frame = 0;
     g_sky_count = 0;
 }

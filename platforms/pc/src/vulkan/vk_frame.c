@@ -5169,26 +5169,32 @@ static int ao_images(void) {
     static const char *const name[2] = {"ambient occlusion (AO, before its blur)", "ambient occlusion (AO)"};
     Target *t = &g_t[0];
     int k;
-    if (AO.image[0] && AO.image[1] && AO.w == t->w && AO.h == t->h) return 1;
+    int w = t->w, h = t->h;
+#ifdef __ANDROID__
+    /* Half-res AO on Android Vulkan for bandwidth/perf; upsampled by linear sampling. */
+    w = (t->w + 1) / 2;
+    h = (t->h + 1) / 2;
+#endif
+    if (AO.image[0] && AO.image[1] && AO.w == w && AO.h == h) return 1;
     ao_free(0);
     for (k = 0; k < 2; k++) {
-        if (!image_make(t->w, t->h, VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1,
+        if (!image_make(w, h, VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1,
                         &AO.image[k], &AO.view[k], &AO.mem[k], name[k])) {
             AO.image[k] = 0;
             AO.view[k] = 0;
             ao_free(0);
             return 0;
         }
-        AO.tex[k] = vk_tex_register(AO.image[k], AO.view[k], t->w, t->h, 0, 1);
+        AO.tex[k] = vk_tex_register(AO.image[k], AO.view[k], w, h, 0, 1);
         if (!AO.tex[k]) {
             ao_free(0);
             return 0;
         }
         vk_tex_note(AO.tex[k], k ? "(the ambient occlusion)" : "(the ambient occlusion before its blur)");
     }
-    AO.w = t->w;
-    AO.h = t->h;
-    pc_log("vulkan: the main view's ambient occlusion: %d x %d (~Ambient Occlusion)", t->w, t->h);
+    AO.w = w;
+    AO.h = h;
+    pc_log("vulkan: the main view's ambient occlusion: %d x %d (~Ambient Occlusion)", w, h);
     return 1;
 }
 
@@ -5198,6 +5204,14 @@ static void ao_arm(const GfxView3D *v) {
     if (!PRE.armed || !port_on(PORT_AMBIENT_OCCLUSION) || !ao_images() || !vk_ao_pipeline(0) || !vk_ao_pipeline(1)) return;
     memcpy(AO.frustum, v->frustum, sizeof(AO.frustum));
     map_rect(v->x, v->y, v->w, v->h, AO.rect);
+#ifdef __ANDROID__
+    /* AO renders at half res on Android; scale rect to AO space. */
+    {
+        float sx = (float)AO.w / (float)g_t[0].w;
+        float sy = (float)AO.h / (float)g_t[0].h;
+        AO.rect[0] *= sx; AO.rect[1] *= sy; AO.rect[2] *= sx; AO.rect[3] *= sy;
+    }
+#endif
     AO.armed = 1;
 }
 
@@ -5252,8 +5266,8 @@ static void ao_pass(VkCommandBuffer cb) {
         ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         memset(&ri, 0, sizeof(ri));
         ri.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
-        ri.renderArea.extent.width = (uint32_t)t->w;
-        ri.renderArea.extent.height = (uint32_t)t->h;
+        ri.renderArea.extent.width = (uint32_t)AO.w;
+        ri.renderArea.extent.height = (uint32_t)AO.h;
         ri.layerCount = 1;
         ri.colorAttachmentCount = 1;
         ri.pColorAttachments = &ca;
@@ -5261,14 +5275,14 @@ static void ao_pass(VkCommandBuffer cb) {
         vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, vk_prog_layout(), 0, 1, &set, 0, 0);
         vp.x = vp.y = 0.0f;
-        vp.width = (float)t->w;
-        vp.height = (float)t->h;
+        vp.width = (float)AO.w;
+        vp.height = (float)AO.h;
         vp.minDepth = 0.0f;
         vp.maxDepth = 1.0f;
         vkCmdSetViewport(cb, 0, 1, &vp);
         sc.offset.x = sc.offset.y = 0;
-        sc.extent.width = (uint32_t)t->w;
-        sc.extent.height = (uint32_t)t->h;
+        sc.extent.width = (uint32_t)AO.w;
+        sc.extent.height = (uint32_t)AO.h;
         vkCmdSetScissor(cb, 0, 1, &sc);
         memset(&pc, 0, sizeof(pc));
         memcpy(pc.mv, AO.frustum, 6 * sizeof(float));
@@ -5277,8 +5291,8 @@ static void ao_pass(VkCommandBuffer cb) {
         memcpy(pc.mv + 8, AO.rect, sizeof(AO.rect));
         /* the farthest a pixel looks: an eighth of the view's height (the radius's cost bounded close to the eye) */
         pc.mv[12] = AO.rect[3] * 0.125f;
-        pc.mv[13] = (float)t->w;
-        pc.mv[14] = (float)t->h;
+        pc.mv[13] = (float)AO.w;
+        pc.mv[14] = (float)AO.h;
         pc.tex[0] = tex_word(PRE.tex, 0, 0.0f);
         pc.tex[1] = tex_word(AO.tex[0], 0, 0.0f);
         vkCmdPushConstants(cb, vk_prog_layout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
