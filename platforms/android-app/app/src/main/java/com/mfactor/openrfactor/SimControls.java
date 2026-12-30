@@ -100,7 +100,7 @@ final class SimControls {
         prefs.edit().putInt("steer_mode", m).putBoolean("slider", m == 1).apply();
     }
     private float gyroSensitivity() {
-        return prefs.getFloat("gyro_sens", 1.2f);
+        return prefs.getFloat("gyro_sens", 3.5f);
     }
     private final SensorEventListener gyroListener = new SensorEventListener() {
         @Override public void onSensorChanged(SensorEvent event) {
