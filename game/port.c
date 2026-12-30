@@ -345,7 +345,10 @@ float port_value(PortChoice c) {
     float v = port_fixed(c);
     if ((unsigned)c >= PORT_CHOICES || !k_port[c].key) return v;
 #ifdef __ANDROID__
-    if (c == PORT_DYNAMIC_SKY) return 1.0f;
+    if (c == PORT_DYNAMIC_SKY) {
+        if (pc_setting_int("DynamicSky", 1) == 0) return 0.0f;
+        return 1.0f;
+    }
     if (c == PORT_SKY_TRACK_CLOUDS) v = k_port[c].vita;
 #ifdef RF_ANDROID_VULKAN
     /* Android Vulkan mobile defaults: keep visuals on but avoid desktop-sized perf traps. */
