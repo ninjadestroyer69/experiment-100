@@ -3335,10 +3335,17 @@ static void set_dynamic(void) {
         C.sc = sc;
         C.sc_set = 1;
     }
-    if (C.cull != S.st.cull) {
-        int v = S.st.cull != 0;
-        rc_cmd(RC_CULL, &v, sizeof(v));
-        C.cull = S.st.cull;
+    {
+        int cull = S.st.cull;
+#ifdef __ANDROID__
+        /* Mirror view: disable cull to avoid mirrored winding/backface artifacts. */
+        if (S.front_flip) cull = 0;
+#endif
+        if (C.cull != cull) {
+            int v = cull != 0;
+            rc_cmd(RC_CULL, &v, sizeof(v));
+            C.cull = cull;
+        }
     }
     if (C.front != front) {
         int v = front != 0;
